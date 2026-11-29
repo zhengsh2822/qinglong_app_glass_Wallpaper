@@ -1150,7 +1150,10 @@ class TaskItemCell extends StatelessWidget {
     final bool dark = isCyber;
     final bool isPinnedT = bean.isPinned == 1;
     final bool isDisabled = (bean.isDisabled ?? 0) == 1;
-    final bool isRunning = !isDisabled && (bean.status ?? 1) == 0;
+    // 运行状态与是否禁用相互独立：青龙 status=0 即运行中，禁用任务也可以在
+    // 详情页手动运行。原实现用 !isDisabled 把禁用任务的运行状态吞掉，
+    // 导致卡片一直显示"已禁用"、看不到"运行中"。
+    final bool isRunning = (bean.status ?? 1) == 0;
     final Color sc = _stateColor(isRunning, isDisabled);
     final Color accent =
         isCyber ? CyberColors.cyan : ref.watch(themeProvider).primaryColor;
@@ -1387,21 +1390,22 @@ class TaskItemCell extends StatelessWidget {
     );
   }
 
-  /// 状态色：运行中主色 / 待机灰 / 禁用红（禁用保持红色，待机纯灰无紫调）
+  /// 状态色：运行中=主色（禁用任务运行中也按运行中显示）/ 待机=灰 /
+  /// 禁用=红（禁用保持红色，待机纯灰无紫调）
   Color _stateColor(bool isRunning, bool isDisabled) {
     final Color accent =
         isCyber ? CyberColors.cyan : ref.watch(themeProvider).primaryColor;
+    if (isRunning) return accent;
     if (isDisabled) {
       return isCyber ? CyberColors.neonRed : const Color(0xFFFF3B30);
     }
-    if (isRunning) return accent;
     return isCyber ? const Color(0xFF57575D) : const Color(0xFFB0B0B8);
   }
 
-  /// 状态文案：运行中 / 待机 / 已禁用
+  /// 状态文案：运行中 / 已禁用 / 待机（运行中优先，禁用任务运行中同样可见）
   String _stateText(bool isRunning, bool isDisabled) {
-    if (isDisabled) return '已禁用';
     if (isRunning) return '运行中';
+    if (isDisabled) return '已禁用';
     return '待机';
   }
 
@@ -1417,7 +1421,9 @@ class TaskItemCell extends StatelessWidget {
     required FontWeight fw,
   }) {
     final bool dark = isCyber;
-    final bool inactive = isDisabled || editMode;
+    // 运行中的禁用任务仍允许"停止"，否则手动跑起来的禁用任务无法从卡片停掉；
+    // 未运行且禁用时保持灰色不可点（禁止从卡片启动禁用任务）
+    final bool inactive = editMode || (isDisabled && !isRunning);
     final Color c =
         inactive
             ? (dark ? const Color(0xFF55555B) : const Color(0xFFB0B0B8))

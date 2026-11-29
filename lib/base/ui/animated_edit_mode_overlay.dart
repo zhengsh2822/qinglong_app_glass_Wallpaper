@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/app_corner.dart';
 
 /// 可中断的底部弹出功能页 Overlay
 ///
@@ -189,20 +190,43 @@ class _AnimatedOverlayHostState extends ConsumerState<_AnimatedOverlayHost>
   @override
   Widget build(BuildContext context) {
     // 监听主题变化，主题切换时自动重建以读取最新背景色
-    // ignore: unused_result
-    ref.watch(themeProvider);
+    final theme = ref.watch(themeProvider);
     // 实时从 themeProvider 读取当前主题的底部导航栏背景色
     final backgroundColor = widget.owner.backgroundColorBuilder(ref);
+    final bool isCyber = theme.themeMode == modeCyber;
 
     // 内容只构建一次，传给 AnimatedBuilder 的 child，避免每帧重建 Row/按钮
     final content = Align(
       alignment: Alignment.bottomCenter,
       child: Container(
         width: MediaQuery.of(context).size.width,
-        color: backgroundColor,
+        decoration: ShapeDecoration(
+          // 顶部圆角 + 上缘阴影，把功能栏和页面内容区分开
+          shape: appCornerBorder(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          ),
+          color: backgroundColor,
+          shadows: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isCyber ? 0.55 : 0.10),
+              blurRadius: 20,
+              offset: const Offset(0, -6),
+            ),
+            if (isCyber)
+              BoxShadow(
+                color: theme.primaryColor.withValues(alpha: 0.22),
+                blurRadius: 16,
+                offset: const Offset(0, -2),
+              ),
+          ],
+        ),
         child: SafeArea(
           top: false,
-          child: widget.contentBuilder(context),
+          child: Padding(
+            // 按钮与功能栏边缘留白，避免贴边
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
+            child: widget.contentBuilder(context),
+          ),
         ),
       ),
     );
@@ -220,10 +244,7 @@ class _AnimatedOverlayHostState extends ConsumerState<_AnimatedOverlayHost>
       },
       child: FadeTransition(
         opacity: _fadeOpacity,
-        child: SlideTransition(
-          position: _slideOffset,
-          child: content,
-        ),
+        child: SlideTransition(position: _slideOffset, child: content),
       ),
     );
   }

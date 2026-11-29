@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,86 +172,83 @@ class EditModeButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isCyber = ref.watch(themeProvider).themeMode == modeCyber;
-    final accent = color ?? ref.watch(themeProvider).primaryColor;
+    final theme = ref.watch(themeProvider);
+    final bool isCyber = theme.themeMode == modeCyber;
+    final Color accent = _resolveAccent(context, theme.primaryColor, isCyber);
 
-    if (isCyber) {
-      final ShapeBorder shape = appCornerBorder(
-        radius: 12,
-        side: BorderSide(color: accent.withValues(alpha: 0.6), width: 0.5),
-      );
-      return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 6),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap();
-            },
-            customBorder: shape,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: ShapeDecoration(
-                shape: shape,
-                color: accent.withValues(alpha: 0.15),
-                // 折射光：与同色外发光（blur 5 ≤ 外边距 6，避免被裁剪硬切）
-                shadows: [
+    final ShapeBorder shape = appCornerBorder(
+      radius: 12,
+      side: BorderSide(
+        color: accent.withValues(alpha: isCyber ? 0.6 : 0.28),
+        width: 0.5,
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          customBorder: shape,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: ShapeDecoration(
+              shape: shape,
+              color: accent.withValues(alpha: isCyber ? 0.15 : 0.10),
+              shadows: [
+                if (isCyber)
+                  // 折射光：与同色外发光（blur 5 ≤ 外边距 6，避免被裁剪硬切）
                   BoxShadow(
                     color: accent.withValues(alpha: 0.45),
                     blurRadius: 5,
                     spreadRadius: 0,
+                  )
+                else
+                  // 经典：轻投影，按钮和功能栏底色之间形成层次
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
-                ],
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 18, color: accent),
-                  const SizedBox(height: 3),
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: accent,
-                      fontWeight: FontWeight.w500,
-                    ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: accent),
+                const SizedBox(height: 3),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: accent,
+                    // 字重跟随全局字体设置；字号随全局 textScaler 自动缩放
+                    fontWeight: FontWeight(ref.watch(textWeightProvider)),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
-      );
-    }
-
-    // 非赛博模式：保持原来的扁平风格
-    return Container(
-      alignment: Alignment.center,
-      margin: const EdgeInsets.only(right: 15),
-      child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        onPressed: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: ref.watch(themeProvider).themeColor.titleColor(),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: ref.watch(themeProvider).customPrimaryTextColor,
-              ),
-            ),
-          ],
-        ),
       ),
     );
+  }
+
+  /// 经典（浅/深）主题下把赛博霓虹色换成同色相、适合当前亮度的颜色，
+  /// 保证浅色可读、深色不过暗；赛博模式直接使用原色。
+  Color _resolveAccent(BuildContext context, Color primary, bool isCyber) {
+    final Color base = color ?? primary;
+    if (isCyber) return base;
+    final HSLColor hsl = HSLColor.fromColor(base);
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return hsl
+        .withSaturation(hsl.saturation.clamp(0.55, 0.9).toDouble())
+        .withLightness(isDark ? 0.68 : 0.38)
+        .toColor();
   }
 }

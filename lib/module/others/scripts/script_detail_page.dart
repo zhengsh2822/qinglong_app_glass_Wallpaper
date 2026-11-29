@@ -141,7 +141,8 @@ class _ScriptDetailPageState extends ConsumerState<ScriptDetailPage>
       CupertinoSheer(
         title: "分享",
         onTap: () {
-          ShareUtils.share(content ?? "");
+          // 脚本按文件分享（保留原文件名/扩展名），不走文本复制式分享
+          ShareUtils.shareFileText(content ?? "", fileName: widget.title);
         },
       ),
       addDivider(),
