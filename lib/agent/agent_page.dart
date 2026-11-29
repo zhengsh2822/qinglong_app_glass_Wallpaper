@@ -818,18 +818,13 @@ class _AgentPageState extends ConsumerState<AgentPage>
     Color accent,
   ) {
     final align = entry.fromUser ? Alignment.centerRight : Alignment.centerLeft;
-    // 纯色气泡：壁纸版页面背景透明，直接叠半透明语义色会透出壁纸，
-    // 先用卡片实色作底再叠语义色，保证气泡可读且不透底
-    final bool isCyber = ref.watch(themeProvider).themeMode == modeCyber;
-    final Color solidCard =
-        isCyber ? CyberColors.cardBg : AppleColors.bgSecondary;
-    final Color tint =
+    // 壁纸版对话气泡保持半透明（透过壁纸），只有执行确认弹窗需要纯色底
+    final background =
         entry.isError
             ? AppColors.danger.withValues(alpha: 0.12)
             : entry.fromUser
             ? accent.withValues(alpha: 0.18)
             : descColor.withValues(alpha: 0.10);
-    final background = Color.alphaBlend(tint, solidCard);
     final foreground = entry.isError ? AppColors.danger : titleColor;
 
     return Align(
