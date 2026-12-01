@@ -10,25 +10,27 @@ import 'package:qinglong_app/base/cron_parse.dart';
 import 'package:timezone/standalone.dart';
 
 void main() {
-  String time = "5 0-23/6 * * *";
+  test('cron 下次执行时间加上约束时长后差值不变', () {
+    String time = "5 0-23/6 * * *";
 
-  String cronTime;
-  List<dynamic> timeList = time.split(" ");
-  Duration duration;
-  if (timeList.length > 5) {
-    var first = timeList.first;
-    var list = parseConstraint(first)?.first;
-    duration = Duration(seconds: list ?? 0);
+    String cronTime;
+    List<dynamic> timeList = time.split(" ");
+    Duration duration;
+    if (timeList.length > 5) {
+      var first = timeList.first;
+      var list = parseConstraint(first)?.first;
+      duration = Duration(seconds: list ?? 0);
 
-    cronTime = timeList.sublist(1, timeList.length).join(" ");
-  } else {
-    cronTime = time;
-    duration = const Duration(seconds: 0);
-  }
+      cronTime = timeList.sublist(1, timeList.length).join(" ");
+    } else {
+      cronTime = time;
+      duration = const Duration(seconds: 0);
+    }
 
-  var cronIterator = Cron().parse(cronTime, "Asia/Shanghai");
-  TZDateTime nextDate = cronIterator.next();
-  var result = nextDate.add(duration);
-  expect(result.difference(nextDate), duration);
+    var cronIterator = Cron().parse(cronTime, "Asia/Shanghai");
+    TZDateTime nextDate = cronIterator.next();
+    var result = nextDate.add(duration);
+    expect(result.difference(nextDate), duration);
+  });
 }
 

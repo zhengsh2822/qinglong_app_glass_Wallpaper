@@ -234,7 +234,16 @@ class ContainerReveal extends StatelessWidget {
                   width: originRect.width,
                   height: originRect.height,
                   child: IgnorePointer(
-                    child: Opacity(opacity: sourceOpacity, child: sourceChild!),
+                    child: Opacity(
+                      opacity: sourceOpacity,
+                      // 源内容绘制在路由 Overlay 中，脱离了卡片自身的 Material
+                      // 祖先；不补 Material 时 Text 会继承根 fallback，出现
+                      // 黄色双层下划线（release 同样可见）。
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: sourceChild!,
+                      ),
+                    ),
                   ),
                 ),
             ],
