@@ -21,7 +21,9 @@ class SpringScrollView extends StatelessWidget {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: padding.add(
-        EdgeInsets.only(bottom: MediaQuery.of(context).viewPadding.bottom + 30),
+        EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewPadding.bottom + 30,
+        ),
       ),
       children: [child],
     );

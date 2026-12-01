@@ -47,7 +47,8 @@ class SelectableCodeView extends ConsumerStatefulWidget {
   final int chunkSize;
 
   @override
-  ConsumerState<SelectableCodeView> createState() => _SelectableCodeViewState();
+  ConsumerState<SelectableCodeView> createState() =>
+      _SelectableCodeViewState();
 }
 
 class _SelectableCodeViewState extends ConsumerState<SelectableCodeView> {
@@ -166,9 +167,8 @@ class _SelectableCodeViewState extends ConsumerState<SelectableCodeView> {
   void _parseChunkSync(int index) {
     if (_spanCache.containsKey(index)) return;
     if (index >= _chunkStarts.length) return;
-    final nodes = highlight
-        .parse(_chunkText(index), language: widget.language)
-        .nodes!;
+    final nodes =
+        highlight.parse(_chunkText(index), language: widget.language).nodes!;
     _spanCache[index] = TextSpan(
       style: _baseStyle,
       children: _convert(nodes, _theme!),
@@ -182,23 +182,21 @@ class _SelectableCodeViewState extends ConsumerState<SelectableCodeView> {
     if (index >= _chunkStarts.length) return;
 
     // 用 microtask 分片执行，避免阻塞 UI 线程
-    _pendingParses[index] =
-        Future(() {
-          final nodes = highlight
-              .parse(_chunkText(index), language: widget.language)
-              .nodes!;
-          return TextSpan(
-            style: _baseStyle,
-            children: _convert(nodes, _theme!),
-          );
-        }).then((span) {
-          if (mounted) {
-            _spanCache[index] = span;
-            _pendingParses.remove(index);
-            // 触发局部刷新，让该块显示高亮
-            setState(() {});
-          }
-        });
+    _pendingParses[index] = Future(() {
+      final nodes =
+          highlight.parse(_chunkText(index), language: widget.language).nodes!;
+      return TextSpan(
+        style: _baseStyle,
+        children: _convert(nodes, _theme!),
+      );
+    }).then((span) {
+      if (mounted) {
+        _spanCache[index] = span;
+        _pendingParses.remove(index);
+        // 触发局部刷新，让该块显示高亮
+        setState(() {});
+      }
+    });
   }
 
   /// 将 highlight 的 [Node] 树转换为 [TextSpan] 树
@@ -252,9 +250,7 @@ class _SelectableCodeViewState extends ConsumerState<SelectableCodeView> {
         itemBuilder: (context, index) {
           // 预解析前后块，实现「滚动时不闪烁」
           for (final i in [index - 1, index + 1, index + 2]) {
-            if (i >= 0 &&
-                i < _chunkStarts.length &&
-                !_spanCache.containsKey(i)) {
+            if (i >= 0 && i < _chunkStarts.length && !_spanCache.containsKey(i)) {
               _parseChunkAsync(i);
             }
           }
@@ -293,10 +289,16 @@ class _PlaceholderText extends StatelessWidget {
   final String source;
   final TextStyle baseStyle;
 
-  const _PlaceholderText({required this.source, required this.baseStyle});
+  const _PlaceholderText({
+    required this.source,
+    required this.baseStyle,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Text(source, style: baseStyle);
+    return Text(
+      source,
+      style: baseStyle,
+    );
   }
 }

@@ -36,9 +36,7 @@ class _ChangeAccountPageState extends ConsumerState<SortAccountPage> {
       list.addAll(
         (jsonDecode(json) as List).map((e) => TokenBean.fromJson(e)).toList(),
       );
-    } catch (e) {
-      /* ignore: failure is non-critical */
-    }
+    } catch (e) { /* ignore: failure is non-critical */ }
 
     super.initState();
     FocusManager.instance.primaryFocus?.unfocus();
@@ -74,23 +72,24 @@ class _ChangeAccountPageState extends ConsumerState<SortAccountPage> {
               showCupertinoDialog(
                 useRootNavigator: false,
                 context: context,
-                builder: (context) => CupertinoAlertDialog(
-                  title: const Text("保存成功"),
-                  content: const Text("重启APP后,新的顺序开始生效"),
-                  actions: [
-                    CupertinoDialogAction(
-                      child: Text(
-                        "知道了",
-                        style: TextStyle(
-                          color: ref.watch(themeProvider).primaryColor,
+                builder:
+                    (context) => CupertinoAlertDialog(
+                      title: const Text("保存成功"),
+                      content: const Text("重启APP后,新的顺序开始生效"),
+                      actions: [
+                        CupertinoDialogAction(
+                          child: Text(
+                            "知道了",
+                            style: TextStyle(
+                              color: ref.watch(themeProvider).primaryColor,
+                            ),
+                          ),
+                          onPressed: () async {
+                            Navigator.of(context).pop();
+                          },
                         ),
-                      ),
-                      onPressed: () async {
-                        Navigator.of(context).pop();
-                      },
+                      ],
                     ),
-                  ],
-                ),
               );
             },
           ),
@@ -101,30 +100,30 @@ class _ChangeAccountPageState extends ConsumerState<SortAccountPage> {
         padding: const EdgeInsets.only(top: 10),
         child: ElasticReorderList<TokenBean>(
           items: list,
-          // key 唯一性：多个账号登录同一 host 或存在未登录账号时 host 可能
-          // 重复，ValueKey(e.host) 会撞 key → 用 ObjectKey(e)（对象引用唯一，
-          // 重排时引用不变，key 稳定）
-          itemKey: (TokenBean e) => ObjectKey(e),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          autoScroll: false,
-          itemBuilder: (context, e, index) {
-            return GlassListItemCard(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              sigma: 10,
-              child: buildCell(e),
-            );
-          },
-          onReorder: (int oldIndex, int newIndex) {
-            setState(() {
-              //交换数据
-              if (newIndex > oldIndex) {
-                newIndex -= 1;
-              }
-              final TokenBean item = list.removeAt(oldIndex);
-              list.insert(newIndex, item);
-            });
-          },
+        // key 唯一性：多个账号登录同一 host 或存在未登录账号时 host 可能
+        // 重复，ValueKey(e.host) 会撞 key → 用 ObjectKey(e)（对象引用唯一，
+        // 重排时引用不变，key 稳定）
+        itemKey: (TokenBean e) => ObjectKey(e),
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        autoScroll: false,
+        itemBuilder: (context, e, index) {
+          return GlassListItemCard(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            sigma: 10,
+            child: buildCell(e),
+          );
+        },
+        onReorder: (int oldIndex, int newIndex) {
+          setState(() {
+            //交换数据
+            if (newIndex > oldIndex) {
+              newIndex -= 1;
+            }
+            final TokenBean item = list.removeAt(oldIndex);
+            list.insert(newIndex, item);
+          });
+        },
         ),
       ),
     );
@@ -151,35 +150,36 @@ class _ChangeAccountPageState extends ConsumerState<SortAccountPage> {
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 15),
       minVerticalPadding: 10,
-      trailing: (model.token != null && model.token!.isNotEmpty)
-          ? Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(
-                  color: ref.watch(themeProvider).primaryColor,
-                  width: 1,
+      trailing:
+          (model.token != null && model.token!.isNotEmpty)
+              ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(
+                    color: ref.watch(themeProvider).primaryColor,
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  "已登录",
+                  style: TextStyle(
+                    color: ref.watch(themeProvider).primaryColor,
+                    fontSize: 12,
+                  ),
+                ),
+              )
+              : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: AppColors.danger, width: 1),
+                ),
+                child: const Text(
+                  "未登录",
+                  style: TextStyle(color: AppColors.danger, fontSize: 12),
                 ),
               ),
-              child: Text(
-                "已登录",
-                style: TextStyle(
-                  color: ref.watch(themeProvider).primaryColor,
-                  fontSize: 12,
-                ),
-              ),
-            )
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: AppColors.danger, width: 1),
-              ),
-              child: const Text(
-                "未登录",
-                style: TextStyle(color: AppColors.danger, fontSize: 12),
-              ),
-            ),
     );
     if (model.host == null || model.host!.isEmpty) {
       return child;

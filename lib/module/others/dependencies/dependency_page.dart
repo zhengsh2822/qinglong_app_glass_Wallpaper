@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -127,9 +126,10 @@ class DependcyPageState extends ConsumerState<DependencyPage>
           backCall: () {
             Navigator.of(context).pop();
           },
-          title: (editMode && checkedIds.isNotEmpty)
-              ? "当前选中 ${checkedIds.length} 个依赖"
-              : "依赖管理",
+          title:
+              (editMode && checkedIds.isNotEmpty)
+                  ? "当前选中 ${checkedIds.length} 个依赖"
+                  : "依赖管理",
           canClick2Vip: !editMode,
           actions: [
             CupertinoButton(
@@ -281,32 +281,33 @@ class DependcyPageState extends ConsumerState<DependencyPage>
                 child: NestedScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   controller: controller,
-                  headerSliverBuilder:
-                      (BuildContext context, bool innerBoxIsScrolled) {
-                        return [
-                          _buildAppBar(context, ref, model),
-                          SliverOverlapAbsorber(
-                            handle:
-                                NestedScrollView.sliverOverlapAbsorberHandleFor(
-                                  context,
-                                ),
-                            sliver: SliverPersistentHeader(
-                              pinned: true,
-                              floating: false,
-                              delegate: GlassSegmentedTabDelegate(
-                                tabs: [
-                                  DependcyPageState.types[0].label,
-                                  DependcyPageState.types[1].label,
-                                  DependcyPageState.types[2].label,
-                                ],
-                                tabController: _tabController!,
-                                editMode: editMode,
-                                travelListenable: _tabTravel,
-                              ),
-                            ),
+                  headerSliverBuilder: (
+                    BuildContext context,
+                    bool innerBoxIsScrolled,
+                  ) {
+                    return [
+                      _buildAppBar(context, ref, model),
+                      SliverOverlapAbsorber(
+                        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                          context,
+                        ),
+                        sliver: SliverPersistentHeader(
+                          pinned: true,
+                          floating: false,
+                          delegate: GlassSegmentedTabDelegate(
+                            tabs: [
+                              DependcyPageState.types[0].label,
+                              DependcyPageState.types[1].label,
+                              DependcyPageState.types[2].label,
+                            ],
+                            tabController: _tabController!,
+                            editMode: editMode,
+                            travelListenable: _tabTravel,
                           ),
-                        ];
-                      },
+                        ),
+                      ),
+                    ];
+                  },
                   body: SlidableAutoCloseBehavior(
                     // 弹簧景深轨道（S1 纯盖上）：页面跟随顶部滑块弹簧；
                     // Slidable 关闭走 SlidableCloseNotifier，不再用 key 重建子树
@@ -322,32 +323,33 @@ class DependcyPageState extends ConsumerState<DependencyPage>
                       child: SpringDepthPageTrack(
                         position: _tabTravel,
                         current: _tabController!.index,
-                        children: types.map((e) {
-                          List<DependencyBean> list;
-                          if (e.index == 0) {
-                            list = model.nodeJsList;
-                          } else if (e.index == 1) {
-                            list = model.python3List;
-                          } else {
-                            list = model.linuxList;
-                          }
-
-                          return DepListView(
-                            list: list,
-                            type: e,
-                            searchText: searchText.text,
-                            editMode: editMode,
-                            checked: checkedIds,
-                            changed: (id) {
-                              if (checkedIds.contains(id)) {
-                                checkedIds.remove(id);
+                        children:
+                            types.map((e) {
+                              List<DependencyBean> list;
+                              if (e.index == 0) {
+                                list = model.nodeJsList;
+                              } else if (e.index == 1) {
+                                list = model.python3List;
                               } else {
-                                checkedIds.add(id);
+                                list = model.linuxList;
                               }
-                              setState(() {});
-                            },
-                          );
-                        }).toList(),
+
+                              return DepListView(
+                                list: list,
+                                type: e,
+                                searchText: searchText.text,
+                                editMode: editMode,
+                                checked: checkedIds,
+                                changed: (id) {
+                                  if (checkedIds.contains(id)) {
+                                    checkedIds.remove(id);
+                                  } else {
+                                    checkedIds.add(id);
+                                  }
+                                  setState(() {});
+                                },
+                              );
+                            }).toList(),
                       ),
                     ),
                   ),
@@ -392,7 +394,10 @@ class DependcyPageState extends ConsumerState<DependencyPage>
                   getProviderName(context),
                 ),
               )
-              .loadData(context, types[_tabController!.index].apiType);
+              .loadData(
+                context,
+                types[_tabController!.index].apiType,
+              );
         });
   }
 
@@ -447,15 +452,16 @@ class DependcyPageState extends ConsumerState<DependencyPage>
     }
     _editModeOverlay = AnimatedEditModeOverlay(
       context: context,
-      backgroundColorBuilder: (ref) =>
-          ref
-              .read(themeProvider)
-              .currentTheme
-              .bottomNavigationBarTheme
-              .backgroundColor
-              ?.withValues(alpha: 1) ??
-          Theme.of(context).bottomNavigationBarTheme.backgroundColor ??
-          Colors.black,
+      backgroundColorBuilder:
+          (ref) =>
+              ref
+                  .read(themeProvider)
+                  .currentTheme
+                  .bottomNavigationBarTheme
+                  .backgroundColor
+                  ?.withValues(alpha: 1) ??
+              Theme.of(context).bottomNavigationBarTheme.backgroundColor ??
+              Colors.black,
       builder: (BuildContext context1) {
         return SizedBox(
           height: kBottomNavigationBarHeight,
@@ -502,61 +508,66 @@ class DependcyPageState extends ConsumerState<DependencyPage>
       removeOverlay();
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
         if (s == "重新安装") {
-          List<String?> sids = ref
-              .read(
-                SingleAccountPageState.ofDependencyProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .getListByType(_tabController!.index)
-              .where((element) => checkedIds.contains(element.mustId))
-              .map((e) => e.sId)
-              .toList();
+          List<String?> sids =
+              ref
+                  .read(
+                    SingleAccountPageState.ofDependencyProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .getListByType(_tabController!.index)
+                  .where((element) => checkedIds.contains(element.mustId))
+                  .map((e) => e.sId)
+                  .toList();
 
-          List<int?> ids = ref
-              .read(
-                SingleAccountPageState.ofDependencyProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .getListByType(_tabController!.index)
-              .where((element) => checkedIds.contains(element.mustId))
-              .map((e) => e.id)
-              .toList();
+          List<int?> ids =
+              ref
+                  .read(
+                    SingleAccountPageState.ofDependencyProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .getListByType(_tabController!.index)
+                  .where((element) => checkedIds.contains(element.mustId))
+                  .map((e) => e.id)
+                  .toList();
 
           reInstalls(context, sids, ids);
         } else if (s == "删除") {
-          List<String?> sids = ref
-              .read(
-                SingleAccountPageState.ofDependencyProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .getListByType(_tabController!.index)
-              .where((element) => checkedIds.contains(element.mustId))
-              .map((e) => e.sId)
-              .toList();
+          List<String?> sids =
+              ref
+                  .read(
+                    SingleAccountPageState.ofDependencyProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .getListByType(_tabController!.index)
+                  .where((element) => checkedIds.contains(element.mustId))
+                  .map((e) => e.sId)
+                  .toList();
 
-          List<int?> ids = ref
-              .read(
-                SingleAccountPageState.ofDependencyProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .getListByType(_tabController!.index)
-              .where((element) => checkedIds.contains(element.mustId))
-              .map((e) => e.id)
-              .toList();
-          List<String?> keys = ref
-              .read(
-                SingleAccountPageState.ofDependencyProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .getListByType(_tabController!.index)
-              .where((element) => checkedIds.contains(element.mustId))
-              .map((e) => e.mustId)
-              .toList();
+          List<int?> ids =
+              ref
+                  .read(
+                    SingleAccountPageState.ofDependencyProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .getListByType(_tabController!.index)
+                  .where((element) => checkedIds.contains(element.mustId))
+                  .map((e) => e.id)
+                  .toList();
+          List<String?> keys =
+              ref
+                  .read(
+                    SingleAccountPageState.ofDependencyProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .getListByType(_tabController!.index)
+                  .where((element) => checkedIds.contains(element.mustId))
+                  .map((e) => e.mustId)
+                  .toList();
           ref
               .read(
                 SingleAccountPageState.ofDependencyProvider(context)(
@@ -756,9 +767,10 @@ class DependencyCell extends ConsumerWidget {
                       ? CupertinoIcons.checkmark_alt_circle
                       : CupertinoIcons.circle,
                   size: 25,
-                  color: checked
-                      ? ref.watch(themeProvider).primaryColor
-                      : ref.watch(themeProvider).themeColor.descColor(),
+                  color:
+                      checked
+                          ? ref.watch(themeProvider).primaryColor
+                          : ref.watch(themeProvider).themeColor.descColor(),
                 ),
               ),
             ),
@@ -784,10 +796,11 @@ class DependencyCell extends ConsumerWidget {
                           maxLines: 1,
                           style: TextStyle(
                             overflow: TextOverflow.ellipsis,
-                            color: ref
-                                .watch(themeProvider)
-                                .themeColor
-                                .titleColor(),
+                            color:
+                                ref
+                                    .watch(themeProvider)
+                                    .themeColor
+                                    .titleColor(),
                             fontSize: 17,
                           ),
                         ),
@@ -796,20 +809,20 @@ class DependencyCell extends ConsumerWidget {
                     const SizedBox(width: 5),
                     deleting
                         ? const StatusWidget(
-                            title: "删除中",
-                            color: Color(0xffFB5858),
-                          )
+                          title: "删除中",
+                          color: Color(0xffFB5858),
+                        )
                         : (bean.status == 1
-                              ? StatusWidget(
-                                  title: "已安装",
-                                  color: ref.watch(themeProvider).primaryColor,
+                            ? StatusWidget(
+                              title: "已安装",
+                              color: ref.watch(themeProvider).primaryColor,
+                            )
+                            : (bean.status == 2
+                                ? const StatusWidget(
+                                  title: "安装失败",
+                                  color: Color(0xffFB5858),
                                 )
-                              : (bean.status == 2
-                                    ? const StatusWidget(
-                                        title: "安装失败",
-                                        color: Color(0xffFB5858),
-                                      )
-                                    : const RunningWidget(text: "安装中"))),
+                                : const RunningWidget(text: "安装中"))),
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerRight,
@@ -822,10 +835,11 @@ class DependencyCell extends ConsumerWidget {
                             maxLines: 1,
                             style: TextStyle(
                               overflow: TextOverflow.ellipsis,
-                              color: ref
-                                  .watch(themeProvider)
-                                  .themeColor
-                                  .descColor(),
+                              color:
+                                  ref
+                                      .watch(themeProvider)
+                                      .themeColor
+                                      .descColor(),
                               fontSize: 12,
                             ),
                           ),
@@ -857,122 +871,131 @@ class DependencyCell extends ConsumerWidget {
     // 解决：1.非赛博模式 BackdropFilter 在白色 Container 内部导致模糊层级错误
     //      2.列表项重复 BackdropFilter 导致滚动卡顿（GlassListItemCard 自带 RepaintBoundary）
     //      3.两种模式卡片样式不一致
-    final slidableChild = isCyber
-        ? CyberSlidable(
-            slidableKey: ValueKey(bean.mustId),
-            enabled: !editMode && !deleting,
-            endActions: [
-              CyberSlideAction(
-                label: '重装',
-                icon: CupertinoIcons.memories,
-                color: const Color(0xFF5D5E70),
-                onTap: () {
-                  reInstall(bean.name ?? "", context, ref, bean.sId, bean.id);
-                },
-              ),
-              CyberSlideAction(
-                label: '日志',
-                icon: CupertinoIcons.text_justifyleft,
-                color: const Color(0xFFA356D6),
-                onTap: () {
-                  showLog(context, bean.name ?? "", ref, bean.sId, bean.id);
-                },
-              ),
-              CyberSlideAction(
-                label: '删除',
-                icon: CupertinoIcons.delete,
-                color: const Color(0xFFFF3D5C),
-                onTap: () {
-                  del(context, ref, bean, bean.sId, bean.id);
-                },
-              ),
-            ],
-            // 卡片共享展开：点击卡片 → 卡片隐藏 → 容器从卡片矩形展开日志页
-            child: CardTransitionSource(
-              sourceBuilder: (ctx) => depRow,
-              pageBuilder: (context) => InTimeDepLogPage(
-                bean.sId ?? bean.id.toString(),
-                true,
-                bean.name ?? "",
-              ),
-              blurSigma: 6,
-              blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
-              onResult: (value) async {
-                await ref
-                    .read(
-                      SingleAccountPageState.ofDependencyProvider(context)(
-                        getProviderName(context),
-                      ),
-                    )
-                    .loadData(context, type.apiType);
-              },
-              child: cardContent,
-            ),
-          )
-        : Slidable(
-            key: ValueKey(bean.mustId),
-            enabled: !editMode && !deleting,
-            endActionPane: ActionPane(
-              motion: const ScrollMotion(),
-              extentRatio: 0.55,
-              children: [
-                AppSlideButton(
-                  context: context,
-                  color: const Color(0xff5D5E70),
-                  icon: CupertinoIcons.memories,
+    final slidableChild =
+        isCyber
+            ? CyberSlidable(
+              slidableKey: ValueKey(bean.mustId),
+              enabled: !editMode && !deleting,
+              endActions: [
+                CyberSlideAction(
                   label: '重装',
-                  cyberMode: false,
-                  width: double.infinity,
+                  icon: CupertinoIcons.memories,
+                  color: const Color(0xFF5D5E70),
                   onTap: () {
                     reInstall(bean.name ?? "", context, ref, bean.sId, bean.id);
                   },
                 ),
-                AppSlideButton(
-                  context: context,
-                  color: const Color(0xffA356D6),
-                  icon: CupertinoIcons.text_justifyleft,
+                CyberSlideAction(
                   label: '日志',
-                  cyberMode: false,
-                  width: double.infinity,
+                  icon: CupertinoIcons.text_justifyleft,
+                  color: const Color(0xFFA356D6),
                   onTap: () {
                     showLog(context, bean.name ?? "", ref, bean.sId, bean.id);
                   },
                 ),
-                AppSlideButton(
-                  context: context,
-                  color: const Color(0xffEA4D3E),
-                  icon: CupertinoIcons.delete,
+                CyberSlideAction(
                   label: '删除',
-                  cyberMode: false,
-                  width: double.infinity,
+                  icon: CupertinoIcons.delete,
+                  color: const Color(0xFFFF3D5C),
                   onTap: () {
                     del(context, ref, bean, bean.sId, bean.id);
                   },
                 ),
               ],
-            ),
-            // 卡片共享展开：点击卡片 → 卡片隐藏 → 容器从卡片矩形展开日志页
-            child: CardTransitionSource(
-              sourceBuilder: (ctx) => depRow,
-              pageBuilder: (context) => InTimeDepLogPage(
-                bean.sId ?? bean.id.toString(),
-                true,
-                bean.name ?? "",
+              // 卡片共享展开：点击卡片 → 卡片隐藏 → 容器从卡片矩形展开日志页
+              child: CardTransitionSource(
+                sourceBuilder: (ctx) => depRow,
+                pageBuilder:
+                    (context) => InTimeDepLogPage(
+                      bean.sId ?? bean.id.toString(),
+                      true,
+                      bean.name ?? "",
+                    ),
+                blurSigma: 6,
+                blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
+                onResult: (value) async {
+                  await ref
+                      .read(
+                        SingleAccountPageState.ofDependencyProvider(context)(
+                          getProviderName(context),
+                        ),
+                      )
+                      .loadData(context, type.apiType);
+                },
+                child: cardContent,
               ),
-              blurSigma: 6,
-              blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
-              onResult: (value) async {
-                await ref
-                    .read(
-                      SingleAccountPageState.ofDependencyProvider(context)(
-                        getProviderName(context),
-                      ),
-                    )
-                    .loadData(context, type.apiType);
-              },
-              child: cardContent,
-            ),
-          );
+            )
+            : Slidable(
+              key: ValueKey(bean.mustId),
+              enabled: !editMode && !deleting,
+              endActionPane: ActionPane(
+                motion: const ScrollMotion(),
+                extentRatio: 0.55,
+                children: [
+                  AppSlideButton(
+                    context: context,
+                    color: const Color(0xff5D5E70),
+                    icon: CupertinoIcons.memories,
+                    label: '重装',
+                    cyberMode: false,
+                    width: double.infinity,
+                    onTap: () {
+                      reInstall(
+                        bean.name ?? "",
+                        context,
+                        ref,
+                        bean.sId,
+                        bean.id,
+                      );
+                    },
+                  ),
+                  AppSlideButton(
+                    context: context,
+                    color: const Color(0xffA356D6),
+                    icon: CupertinoIcons.text_justifyleft,
+                    label: '日志',
+                    cyberMode: false,
+                    width: double.infinity,
+                    onTap: () {
+                      showLog(context, bean.name ?? "", ref, bean.sId, bean.id);
+                    },
+                  ),
+                  AppSlideButton(
+                    context: context,
+                    color: const Color(0xffEA4D3E),
+                    icon: CupertinoIcons.delete,
+                    label: '删除',
+                    cyberMode: false,
+                    width: double.infinity,
+                    onTap: () {
+                      del(context, ref, bean, bean.sId, bean.id);
+                    },
+                  ),
+                ],
+              ),
+              // 卡片共享展开：点击卡片 → 卡片隐藏 → 容器从卡片矩形展开日志页
+              child: CardTransitionSource(
+                sourceBuilder: (ctx) => depRow,
+                pageBuilder:
+                    (context) => InTimeDepLogPage(
+                      bean.sId ?? bean.id.toString(),
+                      true,
+                      bean.name ?? "",
+                    ),
+                blurSigma: 6,
+                blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
+                onResult: (value) async {
+                  await ref
+                      .read(
+                        SingleAccountPageState.ofDependencyProvider(context)(
+                          getProviderName(context),
+                        ),
+                      )
+                      .loadData(context, type.apiType);
+                },
+                child: cardContent,
+              ),
+            );
 
     return GlassListItemCard(
       sigma: 8,
@@ -1054,7 +1077,13 @@ class DependencyCell extends ConsumerWidget {
                 getProviderName(context1),
               ).notifier,
             )
-            .del(context1, type.apiType, [sId], [id], keys: [bean.mustId]);
+            .del(
+              context1,
+              type.apiType,
+              [sId],
+              [id],
+              keys: [bean.mustId],
+            );
       });
       return;
     }
@@ -1071,7 +1100,13 @@ class DependencyCell extends ConsumerWidget {
               getProviderName(context1),
             ).notifier,
           )
-          .del(context1, type.apiType, [sId], [id], keys: [bean.mustId]);
+          .del(
+            context1,
+            type.apiType,
+            [sId],
+            [id],
+            keys: [bean.mustId],
+          );
     });
   }
 }

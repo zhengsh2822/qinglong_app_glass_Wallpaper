@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -32,7 +31,6 @@ import 'package:qinglong_app/utils/utils.dart';
 
 import '../../base/ui/card_transition_source.dart';
 import '../../base/ui/enable_widget.dart';
-
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
 
 class EnvPage extends ConsumerStatefulWidget {
@@ -78,8 +76,9 @@ class EnvPageState extends ConsumerState<EnvPage>
 
   List<EnvBean> getListByType(int index) {
     var model = ref.read(
-      SingleAccountPageState.ofEnvProvider(context)(getProviderName(context))
-          .notifier,
+      SingleAccountPageState.ofEnvProvider(context)(
+        getProviderName(context),
+      ).notifier,
     );
     if (index == 0) {
       return model.list;
@@ -203,9 +202,10 @@ class EnvPageState extends ConsumerState<EnvPage>
       },
       child: Scaffold(
         appBar: QlAppBar(
-          title: (editMode && checkedIds.isNotEmpty)
-              ? "当前选中 ${checkedIds.length} 个变量"
-              : "环境变量",
+          title:
+              (editMode && checkedIds.isNotEmpty)
+                  ? "当前选中 ${checkedIds.length} 个变量"
+                  : "环境变量",
           canClick2Vip: !editMode,
           // leadingWidth 容纳 编辑(左16) + 间距17 + 名称按钮，名称右移后内容变宽故加宽防溢出
           leadingWidth: 141,
@@ -390,31 +390,33 @@ class EnvPageState extends ConsumerState<EnvPage>
           builder: (ref, model, child) {
             final Widget content = NestedScrollView(
               controller: _scrollController,
-              headerSliverBuilder:
-                  (BuildContext context, bool innerBoxIsScrolled) {
-                    return [
-                      _buildAppBar(ref, model),
-                      SliverOverlapAbsorber(
-                        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
-                          context,
-                        ),
-                        sliver: SliverPersistentHeader(
-                          pinned: true,
-                          floating: false,
-                          delegate: GlassSegmentedTabDelegate(
-                            tabs: [
-                              EnvViewModel.allStr,
-                              EnvViewModel.enabledStr,
-                              EnvViewModel.disabledStr,
-                            ],
-                            tabController: _tabController!,
-                            editMode: editMode,
-                            travelListenable: _tabTravel,
-                          ),
-                        ),
+              headerSliverBuilder: (
+                BuildContext context,
+                bool innerBoxIsScrolled,
+              ) {
+                return [
+                  _buildAppBar(ref, model),
+                  SliverOverlapAbsorber(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      context,
+                    ),
+                    sliver: SliverPersistentHeader(
+                      pinned: true,
+                      floating: false,
+                      delegate: GlassSegmentedTabDelegate(
+                        tabs: [
+                          EnvViewModel.allStr,
+                          EnvViewModel.enabledStr,
+                          EnvViewModel.disabledStr,
+                        ],
+                        tabController: _tabController!,
+                        editMode: editMode,
+                        travelListenable: _tabTravel,
                       ),
-                    ];
-                  },
+                    ),
+                  ),
+                ];
+              },
               body: RefreshIndicator(
                 key: refreshKey,
                 edgeOffset: 15,
@@ -522,15 +524,16 @@ class EnvPageState extends ConsumerState<EnvPage>
     }
     _editModeOverlay = AnimatedEditModeOverlay(
       context: context,
-      backgroundColorBuilder: (ref) =>
-          ref
-              .read(themeProvider)
-              .currentTheme
-              .bottomNavigationBarTheme
-              .backgroundColor
-              ?.withValues(alpha: 1) ??
-          Theme.of(context).bottomNavigationBarTheme.backgroundColor ??
-          Colors.black,
+      backgroundColorBuilder:
+          (ref) =>
+              ref
+                  .read(themeProvider)
+                  .currentTheme
+                  .bottomNavigationBarTheme
+                  .backgroundColor
+                  ?.withValues(alpha: 1) ??
+              Theme.of(context).bottomNavigationBarTheme.backgroundColor ??
+              Colors.black,
       builder: (BuildContext context) {
         return SizedBox(
           height: kBottomNavigationBarHeight,
@@ -714,9 +717,10 @@ class EnvItemCell extends StatelessWidget {
                         ? CupertinoIcons.checkmark_alt_circle
                         : CupertinoIcons.circle,
                     size: 25,
-                    color: checked
-                        ? ref.watch(themeProvider).primaryColor
-                        : ref.watch(themeProvider).themeColor.descColor(),
+                    color:
+                        checked
+                            ? ref.watch(themeProvider).primaryColor
+                            : ref.watch(themeProvider).themeColor.descColor(),
                   ),
                 ),
               ),
@@ -746,22 +750,24 @@ class EnvItemCell extends StatelessWidget {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(3),
                                 border: Border.all(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
                                   width: 1,
                                 ),
                               ),
                               child: Text(
                                 "${getIndexByIndex(context, index)}",
                                 style: TextStyle(
-                                  color: isCyber
-                                      ? ref
-                                            .watch(themeProvider)
-                                            .themeColor
-                                            .descColor()
-                                      : AppleColors.textSecondary,
+                                  color:
+                                      isCyber
+                                          ? ref
+                                              .watch(themeProvider)
+                                              .themeColor
+                                              .descColor()
+                                          : AppleColors.textSecondary,
                                   fontSize: isCyber ? 12 : 13,
                                 ),
                               ),
@@ -776,9 +782,10 @@ class EnvItemCell extends StatelessWidget {
                                   text: bean.name ?? "",
                                   style: TextStyle(
                                     overflow: TextOverflow.ellipsis,
-                                    color: isCyber
-                                        ? CyberColors.titleWhite
-                                        : AppleColors.textPrimary,
+                                    color:
+                                        isCyber
+                                            ? CyberColors.titleWhite
+                                            : AppleColors.textPrimary,
                                     fontSize: isCyber ? 16 : 17,
                                     fontWeight: globalFw,
                                     fontFamily: 'MiSans',
@@ -787,17 +794,18 @@ class EnvItemCell extends StatelessWidget {
                                     TextSpan(
                                       text:
                                           (bean.remarks == null ||
-                                              bean.remarks!.isEmpty)
-                                          ? ""
-                                          : "(${bean.remarks})",
+                                                  bean.remarks!.isEmpty)
+                                              ? ""
+                                              : "(${bean.remarks})",
                                       style: TextStyle(
                                         overflow: TextOverflow.ellipsis,
-                                        color: isCyber
-                                            ? ref
-                                                  .watch(themeProvider)
-                                                  .themeColor
-                                                  .descColor()
-                                            : AppleColors.textSecondary,
+                                        color:
+                                            isCyber
+                                                ? ref
+                                                    .watch(themeProvider)
+                                                    .themeColor
+                                                    .descColor()
+                                                : AppleColors.textSecondary,
                                         fontSize: isCyber ? 14 : 13,
                                       ),
                                     ),
@@ -808,15 +816,13 @@ class EnvItemCell extends StatelessWidget {
                             const SizedBox(width: 7),
                             bean.status == 1
                                 ? const StatusWidget(
-                                    title: "已禁用",
-                                    color: Color(0xffFB5858),
-                                  )
+                                  title: "已禁用",
+                                  color: Color(0xffFB5858),
+                                )
                                 : StatusWidget(
-                                    title: "已启用",
-                                    color: ref
-                                        .watch(themeProvider)
-                                        .primaryColor,
-                                  ),
+                                  title: "已启用",
+                                  color: ref.watch(themeProvider).primaryColor,
+                                ),
                           ],
                         ),
                       ),
@@ -834,12 +840,13 @@ class EnvItemCell extends StatelessWidget {
                             maxLines: 1,
                             style: TextStyle(
                               overflow: TextOverflow.ellipsis,
-                              color: isCyber
-                                  ? ref
-                                        .watch(themeProvider)
-                                        .themeColor
-                                        .descColor()
-                                  : AppleColors.textSecondary,
+                              color:
+                                  isCyber
+                                      ? ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor()
+                                      : AppleColors.textSecondary,
                               fontSize: isCyber ? 12 : 13,
                               fontFamily: 'MiSans',
                             ),
@@ -856,9 +863,13 @@ class EnvItemCell extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyle(
                         overflow: TextOverflow.ellipsis,
-                        color: isCyber
-                            ? CyberColors.descColor
-                            : ref.watch(themeProvider).themeColor.descColor(),
+                        color:
+                            isCyber
+                                ? CyberColors.descColor
+                                : ref
+                                    .watch(themeProvider)
+                                    .themeColor
+                                    .descColor(),
                         fontSize: 12,
                         fontFamily: 'MiSans',
                       ),
@@ -941,9 +952,10 @@ class EnvItemCell extends StatelessWidget {
         ),
         SwipeActionSpec(
           label: bean.status == 0 ? '禁用' : '启用',
-          icon: bean.status == 0
-              ? Icons.dnd_forwardslash
-              : Icons.check_circle_outline_sharp,
+          icon:
+              bean.status == 0
+                  ? Icons.dnd_forwardslash
+                  : Icons.check_circle_outline_sharp,
           color: const Color(0xFF333333),
           normalColor: const Color(0xffA356D6),
           onTap: () => enableEnv(context),
@@ -1191,31 +1203,32 @@ class _EnvRecordListViewState extends ConsumerState<EnvRecordListView>
           ),
         );
       },
-      onReorder: widget.draggable
-          ? (int oldIndex, int newIndex) {
-              if (widget.searchText.isNotEmpty) {
-                "请先清空搜索关键词".toast();
-                return;
-              }
-
-              setState(() {
-                //交换数据
-                if (newIndex > oldIndex) {
-                  newIndex -= 1;
+      onReorder:
+          widget.draggable
+              ? (int oldIndex, int newIndex) {
+                if (widget.searchText.isNotEmpty) {
+                  "请先清空搜索关键词".toast();
+                  return;
                 }
-                final EnvBean item = widget.list.removeAt(oldIndex);
-                widget.list.insert(newIndex, item);
 
-                ref
-                    .read(
-                      SingleAccountPageState.ofEnvProvider(context)(
-                        getProviderName(context),
-                      ).notifier,
-                    )
-                    .update(context, item.sId ?? "", newIndex, oldIndex);
-              });
-            }
-          : (_, __) {},
+                setState(() {
+                  //交换数据
+                  if (newIndex > oldIndex) {
+                    newIndex -= 1;
+                  }
+                  final EnvBean item = widget.list.removeAt(oldIndex);
+                  widget.list.insert(newIndex, item);
+
+                  ref
+                      .read(
+                        SingleAccountPageState.ofEnvProvider(context)(
+                          getProviderName(context),
+                        ).notifier,
+                      )
+                      .update(context, item.sId ?? "", newIndex, oldIndex);
+                });
+              }
+              : (_, __) {},
     );
   }
 }

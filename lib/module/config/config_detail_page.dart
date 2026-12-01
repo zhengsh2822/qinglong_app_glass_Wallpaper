@@ -81,23 +81,25 @@ class _ConfigDetailPageState extends ConsumerState<ConfigDetailPage> {
           ),
         ],
       ),
-      body: isLoading
-          ? const Center(child: LoadingWidget())
-          : SafeArea(
-              top: false,
-              bottom: false,
-              child: SelectableCodeView(
-                source: sourceContent ?? "",
-                language: LanguageUtils.fromFileName(widget.bean.title ?? ""),
+      body:
+          isLoading
+              ? const Center(child: LoadingWidget())
+              : SafeArea(
+                top: false,
+                bottom: false,
+                child: SelectableCodeView(
+                  source: sourceContent ?? "",
+                  language: LanguageUtils.fromFileName(widget.bean.title ?? ""),
+                ),
               ),
-            ),
     );
   }
 
   Future<void> _loadContent() async {
     if (!mounted) return;
-    HttpResponse<String> result = await SingleAccountPageState.ofApi(context)
-        .content(widget.bean.value!);
+    HttpResponse<String> result = await SingleAccountPageState.ofApi(
+      context,
+    ).content(widget.bean.value!);
     if (!mounted) return;
     if (result.success && result.bean != null) {
       _applyContent(result.bean!);

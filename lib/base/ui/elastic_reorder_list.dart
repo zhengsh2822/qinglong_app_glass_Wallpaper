@@ -258,10 +258,8 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
       return false;
     }
     final ScrollPosition pos = _scroll.position;
-    final double next = (pos.pixels + v * dt).clamp(
-      pos.minScrollExtent,
-      pos.maxScrollExtent,
-    );
+    final double next =
+        (pos.pixels + v * dt).clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if (next == pos.pixels) return false;
     pos.jumpTo(next);
     _updateDrag(_pointerGlobal);
@@ -269,7 +267,8 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
   }
 
   double? _localTopOf(Key key) {
-    final RenderObject? ro = _itemKeys[key]?.currentContext?.findRenderObject();
+    final RenderObject? ro =
+        _itemKeys[key]?.currentContext?.findRenderObject();
     if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
     final RenderBox? stackBox =
         _stackKey.currentContext?.findRenderObject() as RenderBox?;
@@ -280,7 +279,8 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
   }
 
   double? _heightOf(Key key) {
-    final RenderObject? ro = _itemKeys[key]?.currentContext?.findRenderObject();
+    final RenderObject? ro =
+        _itemKeys[key]?.currentContext?.findRenderObject();
     if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
     return ro.size.height;
   }
@@ -305,9 +305,8 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
     final int index = widget.items.indexOf(item);
     if (index < 0) return;
 
-    final Offset topLeftLocal = stackBox.globalToLocal(
-      box.localToGlobal(Offset.zero),
-    );
+    final Offset topLeftLocal =
+        stackBox.globalToLocal(box.localToGlobal(Offset.zero));
     final Size size = box.size;
 
     setState(() {
@@ -337,9 +336,7 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
     if (stackBox == null) return;
     final Offset local = stackBox.globalToLocal(globalPosition);
     _proxyTop.value = d.localTop + (local.dy - d.localPointer.dy);
-    final int? insert = _computeInsertIndex(
-      _proxyTop.value + d.size.height / 2,
-    );
+    final int? insert = _computeInsertIndex(_proxyTop.value + d.size.height / 2);
     if (insert != null) _moveDragTo(insert);
   }
 
@@ -448,7 +445,9 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
     _dropping = true;
 
     if (moved) {
-      final int newIndex = finalPos > d.originalIndex ? finalPos + 1 : finalPos;
+      final int newIndex = finalPos > d.originalIndex
+          ? finalPos + 1
+          : finalPos;
       widget.onReorder(d.originalIndex, newIndex);
       // 落位瞬间：目标槽位上下两张邻卡都被撑开
       if (finalPos > 0) _pulseSlot(order[finalPos - 1], -kElasticDropPulse);
@@ -560,7 +559,10 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
       valueListenable: offset,
       child: KeyedSubtree(key: gk, child: content),
       builder: (BuildContext ctx, double value, Widget? child) {
-        return Transform.translate(offset: Offset(0, value), child: child);
+        return Transform.translate(
+          offset: Offset(0, value),
+          child: child,
+        );
       },
     );
   }
@@ -590,7 +592,8 @@ class _ElasticReorderListState<T> extends State<ElasticReorderList<T>>
                       return _ElasticLiftDecor(
                         lift: lift,
                         dropping: _dropping,
-                        isDark: Theme.of(ctx).brightness == Brightness.dark,
+                        isDark:
+                            Theme.of(ctx).brightness == Brightness.dark,
                         child: child!,
                       );
                     },
@@ -626,8 +629,8 @@ class _ElasticLiftDecor extends StatelessWidget {
       final double p = (1 - lift).clamp(0.0, 1.0);
       squash = -0.04 * math.sin(math.pi * math.pow(p, 2.2).toDouble());
     }
-    final double scale = (1.0 + (kElasticLiftScale - 1.0) * lift + squash)
-        .clamp(0.9, 1.2);
+    final double scale =
+        (1.0 + (kElasticLiftScale - 1.0) * lift + squash).clamp(0.9, 1.2);
 
     return Transform.scale(
       scale: scale,

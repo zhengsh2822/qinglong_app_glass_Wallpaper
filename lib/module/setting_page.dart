@@ -38,8 +38,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
     try {
       systemBean = getIt<SystemBean>(
-        instanceName: (SingleAccountPageState.of(context)?.index ?? 0)
-            .toString(),
+        instanceName:
+            (SingleAccountPageState.of(context)?.index ?? 0).toString(),
       );
     } catch (e) {
       systemBean = SystemBean(version: "2.10.13", fromAutoGet: false);
@@ -95,7 +95,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                               showConfirmDialog(
                                 context,
                                 title: '温馨提示',
-                                content: '开启后可关闭多容器同时在线功能，减少APP对系统内存的消耗，通过长按首页 我的 切换账号',
+                                content:
+                                    '开启后可关闭多容器同时在线功能，减少APP对系统内存的消耗，通过长按首页 我的 切换账号',
                                 cancelLabel: '知道了',
                                 confirmLabel: '确定',
                                 danger: false,
@@ -182,10 +183,11 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           Text(
                             "(${systemBean.version})",
                             style: TextStyle(
-                              color: ref
-                                  .watch(themeProvider)
-                                  .themeColor
-                                  .descColor(),
+                              color:
+                                  ref
+                                      .watch(themeProvider)
+                                      .themeColor
+                                      .descColor(),
                               fontSize: 12,
                             ),
                           ),
@@ -220,10 +222,12 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           // 使用 rawAlias 避免退出登录时把 host 当作 alias 保存
                           SingleAccountPageState.ofUserInfo(context).rawAlias,
                         );
-                        Navigator.of(context)
-                            .pushNamedAndRemoveUntil(Routes.routeLogin, (p) {
-                              return false;
-                            });
+                        Navigator.of(context).pushNamedAndRemoveUntil(
+                          Routes.routeLogin,
+                          (p) {
+                            return false;
+                          },
+                        );
                       }
                     });
                   },
@@ -247,10 +251,12 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       if (!context.mounted) return;
                       if (confirmed == true) {
                         clearData(context);
-                        Navigator.of(context)
-                            .pushNamedAndRemoveUntil(Routes.routeLogin, (p) {
-                              return false;
-                            });
+                        Navigator.of(context).pushNamedAndRemoveUntil(
+                          Routes.routeLogin,
+                          (p) {
+                            return false;
+                          },
+                        );
                       }
                     });
                   },
@@ -269,8 +275,9 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     getIt<MultiAccountUserInfoViewModel>().removeHistoryAccount(
       SingleAccountPageState.ofUserInfo(context).host,
     );
-    SingleAccountPageState.ofUserInfo(context)
-        .clearCurrentInfo(SingleAccountPageState.of(context)?.index ?? 0);
+    SingleAccountPageState.ofUserInfo(
+      context,
+    ).clearCurrentInfo(SingleAccountPageState.of(context)?.index ?? 0);
   }
 
   void _updateVersion(BuildContext context) async {
@@ -278,8 +285,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
     String currentVersion =
         getIt<SystemBean>(
-          instanceName: (SingleAccountPageState.of(context)?.index ?? 0)
-              .toString(),
+          instanceName:
+              (SingleAccountPageState.of(context)?.index ?? 0).toString(),
         ).version ??
         '';
 
