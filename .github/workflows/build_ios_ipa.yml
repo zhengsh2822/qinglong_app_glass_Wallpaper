@@ -17,9 +17,9 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          # 钉到与本地一致的版本（本地 Flutter 3.44.4 / Dart 3.12.2），
-          # 代码已适配 3.44（Material 主题重命名等），低版本会编译失败
-          flutter-version: '3.44.4'
+          # 钉到与本地一致的版本（本地 Flutter 3.47.9 / Dart 3.13.7），
+          # 代码已适配 3.47，低版本会编译失败
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 

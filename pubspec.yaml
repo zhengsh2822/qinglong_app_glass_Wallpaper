@@ -38,7 +38,8 @@ dependencies:
   path_provider: any
   date_format: any
   flutter_easyloading: any
-  custom_sliding_segmented_control: any
+  # 锁 1.x：2.0.0 已迁移到 material_ui，与框架 Material 主题/InkWell 不兼容（3.50 迁移时再升）
+  custom_sliding_segmented_control: ^1.8.5
   timeago: any
   lottie: any
   webview_flutter: any

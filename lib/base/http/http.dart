@@ -101,7 +101,7 @@ class Http {
       // 即使 silentReLogin 失败（如未记住密码），Dio 已重建，重试可能直接成功
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return get<T>(
+        return await get<T>(
           uri,
           json,
           compute: compute,
@@ -131,7 +131,7 @@ class Http {
       // 401 也走静默刷新重试
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return get<T>(
+        return await get<T>(
           uri,
           json,
           compute: compute,
@@ -216,7 +216,7 @@ class Http {
       // token 失效 / 解析异常 / Dio 死连接：重建 Dio + 静默刷新 + 重试一次
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return post<T>(
+        return await post<T>(
           uri,
           json,
           compute: compute,
@@ -233,7 +233,7 @@ class Http {
       final result = exceptionHandler<T>(e, uri);
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return post<T>(
+        return await post<T>(
           uri,
           json,
           compute: compute,
@@ -271,7 +271,7 @@ class Http {
       // token 失效 / 解析异常 / Dio 死连接：重建 Dio + 静默刷新 + 重试一次
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return delete<T>(
+        return await delete<T>(
           uri,
           json,
           compute: compute,
@@ -288,7 +288,7 @@ class Http {
       final result = exceptionHandler<T>(e, uri);
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return delete<T>(
+        return await delete<T>(
           uri,
           json,
           compute: compute,
@@ -345,7 +345,7 @@ class Http {
       // token 失效 / 解析异常 / Dio 死连接：重建 Dio + 静默刷新 + 重试一次
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return put<T>(
+        return await put<T>(
           uri,
           json,
           compute: compute,
@@ -368,7 +368,7 @@ class Http {
       final result = exceptionHandler<T>(e, uri);
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return put<T>(
+        return await put<T>(
           uri,
           json,
           compute: compute,
@@ -666,7 +666,7 @@ class Http {
 
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return uploadFile<T>(uri, filePath, fieldName, reloginRetry: true);
+        return await uploadFile<T>(uri, filePath, fieldName, reloginRetry: true);
       }
       if (result.authFailed && reloginRetry) {
         exitLogin();
@@ -677,7 +677,7 @@ class Http {
       final result = exceptionHandler<T>(e, uri);
       if (result.needRelogin && !reloginRetry) {
         await _handleTokenExpired();
-        return uploadFile<T>(uri, filePath, fieldName, reloginRetry: true);
+        return await uploadFile<T>(uri, filePath, fieldName, reloginRetry: true);
       }
       if (result.authFailed && reloginRetry) {
         exitLogin();
