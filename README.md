@@ -4,6 +4,10 @@
 
 基于 [qinglong](https://github.com/whyour/qinglong) 与 [ayoulx/qinglong-app](https://github.com/ayoulx/qinglong-app) 二次开发。
 
+## 相关项目
+
+- [qinglong_app_glass](https://github.com/zhengsh2822/qinglong_app_glass) — 主题版
+
 ## 功能
 
 - **壁纸系统**：渐变 / 纯色 / 相册 / 网络壁纸，模糊、蒙层、自动切换
@@ -33,9 +37,6 @@
 
 iOS 使用 GitHub Actions 云构建，产物为未签名 IPA。
 
-## 相关项目
-
-- [qinglong_app_glass](https://github.com/zhengsh2822/qinglong_app_glass) — 主题版
 
 ## 下载
 
