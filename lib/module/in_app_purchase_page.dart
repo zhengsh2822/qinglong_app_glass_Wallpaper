@@ -37,6 +37,7 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
                 "多账号同时登录，数据按账号隔离",
                 "仪表盘对齐 Web 端（趋势 / Top5 / 运行态）",
                 "任务、环境变量、配置、脚本、订阅、日志全功能覆盖",
+                "拖拽排序、批量操作、超大脚本文件分享",
                 "脚本历史版本、单任务多定时规则",
               ], isAdvance: true),
               const SizedBox(height: 15),
@@ -54,14 +55,12 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
                 "AI 会话按账号、面板隔离",
                 "本地 / tgz / WebDAV / iCloud 备份",
                 "指纹 / 面容解锁、京东助手",
-                "拖拽排序、批量操作、超大脚本文件分享",
               ], isAdvance: true),
               const SizedBox(height: 15),
               _buildSection("性能与兼容", [
                 "Flutter 3.47.9 + Impeller",
                 "小白条 / 状态栏沉浸适配（兼容澎湃 OS）",
                 "长列表懒加载，超长脚本流畅",
-                "后台暂停轮询，省电省流量",
               ], isAdvance: false),
               const SizedBox(height: 30),
               Center(

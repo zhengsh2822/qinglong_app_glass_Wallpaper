@@ -63,8 +63,8 @@ class _AboutPageState extends ConsumerState<AboutPage>
 
     try {
       systemBean = getIt<SystemBean>(
-        instanceName: (SingleAccountPageState.of(context)?.index ?? 0)
-            .toString(),
+        instanceName:
+            (SingleAccountPageState.of(context)?.index ?? 0).toString(),
       );
     } catch (e) {
       systemBean = SystemBean(version: "2.10.13", fromAutoGet: false);
@@ -136,10 +136,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Text(
                                 "版本",
                                 style: TextStyle(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .titleColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .titleColor(),
                                   fontSize: 16,
                                 ),
                               ),
@@ -147,10 +148,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Text(
                                 "$desc ($versionCode)",
                                 style: TextStyle(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
                                   fontSize: 16,
                                 ),
                               ),
@@ -159,10 +161,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Icon(
                                 CupertinoIcons.refresh,
                                 size: 14,
-                                color: ref
-                                    .watch(themeProvider)
-                                    .themeColor
-                                    .descColor(),
+                                color:
+                                    ref
+                                        .watch(themeProvider)
+                                        .themeColor
+                                        .descColor(),
                               ),
                             ],
                           ),
@@ -194,10 +197,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Text(
                                 "青龙服务端",
                                 style: TextStyle(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .titleColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .titleColor(),
                                   fontSize: 16,
                                 ),
                               ),
@@ -205,10 +209,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Text(
                                 "${systemBean.version}",
                                 style: TextStyle(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
                                   fontSize: 16,
                                 ),
                               ),
@@ -300,10 +305,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                                 Text(
                                   "下载地址",
                                   style: TextStyle(
-                                    color: ref
-                                        .watch(themeProvider)
-                                        .themeColor
-                                        .titleColor(),
+                                    color:
+                                        ref
+                                            .watch(themeProvider)
+                                            .themeColor
+                                            .titleColor(),
                                     fontSize: 16,
                                   ),
                                 ),
@@ -312,10 +318,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                                 Icon(
                                   CupertinoIcons.right_chevron,
                                   size: 16,
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
                                 ),
                               ],
                             ),
@@ -350,10 +357,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                                 Text(
                                   "在 App Store 评分",
                                   style: TextStyle(
-                                    color: ref
-                                        .watch(themeProvider)
-                                        .themeColor
-                                        .titleColor(),
+                                    color:
+                                        ref
+                                            .watch(themeProvider)
+                                            .themeColor
+                                            .titleColor(),
                                     fontSize: 16,
                                   ),
                                 ),
@@ -361,10 +369,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                                 Icon(
                                   CupertinoIcons.right_chevron,
                                   size: 16,
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
                                 ),
                               ],
                             ),
@@ -421,10 +430,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Text(
                                 "分享App",
                                 style: TextStyle(
-                                  color: ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .titleColor(),
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .titleColor(),
                                   fontSize: 16,
                                 ),
                               ),
@@ -432,10 +442,11 @@ class _AboutPageState extends ConsumerState<AboutPage>
                               Icon(
                                 CupertinoIcons.right_chevron,
                                 size: 16,
-                                color: ref
-                                    .watch(themeProvider)
-                                    .themeColor
-                                    .descColor(),
+                                color:
+                                    ref
+                                        .watch(themeProvider)
+                                        .themeColor
+                                        .descColor(),
                               ),
                             ],
                           ),
@@ -489,19 +500,20 @@ class _AboutPageState extends ConsumerState<AboutPage>
       if (response.bean?.hasNewVersion ?? false) {
         // 2.24.0 起面板升级任务化（下载暂存→校验依赖→重启应用，失败可回退）；
         // 旧版 ql update 流程曾因依赖未装完导致面板起不来，应用内升级只对 2.24.0+ 开放
-        final String index = (SingleAccountPageState.of(context)?.index ?? 0)
-            .toString();
-        final bool upgradeSupported = getIt<SystemBean>(instanceName: index)
-            .isUpperVersion2_24_0();
+        final String index =
+            (SingleAccountPageState.of(context)?.index ?? 0).toString();
+        final bool upgradeSupported =
+            getIt<SystemBean>(instanceName: index).isUpperVersion2_24_0();
 
-        final String content = upgradeSupported
-            ? "${response.bean?.lastLog ?? ''}\n\n"
-                  "将采用 2.24.0+ 安全升级流程：自动下载校验并准备依赖后，"
-                  "由你确认重启面板应用更新；升级过程不影响环境变量、任务、脚本等数据。"
-            : "${response.bean?.lastLog ?? ''}\n\n"
-                  "当前面板版本低于 2.24.0，暂不支持应用内安全升级"
-                  "（旧版更新流程易出现依赖未装完导致面板无法启动）。\n"
-                  "请先在服务器/网页端手动升级面板到 2.24.0 及以上。";
+        final String content =
+            upgradeSupported
+                ? "${response.bean?.lastLog ?? ''}\n\n"
+                    "将采用 2.24.0+ 安全升级流程：自动下载校验并准备依赖后，"
+                    "由你确认重启面板应用更新；升级过程不影响环境变量、任务、脚本等数据。"
+                : "${response.bean?.lastLog ?? ''}\n\n"
+                    "当前面板版本低于 2.24.0，暂不支持应用内安全升级"
+                    "（旧版更新流程易出现依赖未装完导致面板无法启动）。\n"
+                    "请先在服务器/网页端手动升级面板到 2.24.0 及以上。";
 
         final dynamic confirmed = await showConfirmDialog(
           context,
@@ -514,8 +526,10 @@ class _AboutPageState extends ConsumerState<AboutPage>
         if (confirmed == true && upgradeSupported && mounted) {
           Navigator.of(context).push(
             WallpaperPageRoute(
-              builder: (context) =>
-                  PanelUpgradePage(targetVersion: response.bean?.lastVersion),
+              builder:
+                  (context) => PanelUpgradePage(
+                    targetVersion: response.bean?.lastVersion,
+                  ),
             ),
           );
         }
@@ -629,9 +643,10 @@ class _AboutPageState extends ConsumerState<AboutPage>
       // 若传入的是秒则自动放大 1000 倍，避免与 GitHub updated_at 毫秒对比失效
       final localBuildRaw =
           int.tryParse(const String.fromEnvironment('LOCAL_BUILD_TIME')) ?? 0;
-      final int localBuildAt = localBuildRaw > 0 && localBuildRaw < 100000000000
-          ? localBuildRaw * 1000
-          : localBuildRaw;
+      final int localBuildAt =
+          localBuildRaw > 0 && localBuildRaw < 100000000000
+              ? localBuildRaw * 1000
+              : localBuildRaw;
       // 构建时注入的本地安装包序号 LOCAL_BUILD_NO（0 表示未注入不参与比较）
       final int localBuildNo =
           int.tryParse(const String.fromEnvironment('LOCAL_BUILD_NO')) ?? 0;
@@ -665,9 +680,10 @@ class _AboutPageState extends ConsumerState<AboutPage>
           SpUtil.putInt(spGithubLastRemindNo, githubNo);
         }
       }
-      final name = (data['name']?.toString().isNotEmpty ?? false)
-          ? data['name'].toString()
-          : (data['tag_name']?.toString() ?? '新版本');
+      final name =
+          (data['name']?.toString().isNotEmpty ?? false)
+              ? data['name'].toString()
+              : (data['tag_name']?.toString() ?? '新版本');
       final body = (data['body']?.toString() ?? '').trim();
       final local = releaseTime.toLocal();
       final timeStr =
