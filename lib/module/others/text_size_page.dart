@@ -1,4 +1,3 @@
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +8,7 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/base/ui/color_picker_sheet.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/spring_scroll_view.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
@@ -24,6 +24,7 @@ class TextSizePage extends ConsumerStatefulWidget {
 
 class _TextSizePageState extends ConsumerState<TextSizePage> {
   double textScaleFactor = 1.0;
+
   /// 全局字体粗细（四档 400/500/600/700），默认 400
   int fontWeight = 400;
   Color? _primaryTextColor;
@@ -80,10 +81,9 @@ class _TextSizePageState extends ConsumerState<TextSizePage> {
 
   void _showColorPicker(bool isPrimary) {
     final theme = ref.read(themeProvider);
-    final Color defaultColor =
-        isPrimary
-            ? theme.themeColor.titleColor()
-            : theme.themeColor.descColor();
+    final Color defaultColor = isPrimary
+        ? theme.themeColor.titleColor()
+        : theme.themeColor.descColor();
     final Color initialColor =
         (isPrimary ? _primaryTextColor : _secondaryTextColor) ?? defaultColor;
 
@@ -144,8 +144,7 @@ class _TextSizePageState extends ConsumerState<TextSizePage> {
             ),
           ],
         ),
-        body: SingleChildScrollView(
-          primary: true,
+        body: SpringScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,9 +156,8 @@ class _TextSizePageState extends ConsumerState<TextSizePage> {
                   vertical: 15,
                 ),
                 child: MediaQuery(
-                  data: MediaQueryData.fromView(
-                    View.of(context),
-                  ).copyWith(textScaler: TextScaler.linear(textScaleFactor)),
+                  data: MediaQueryData.fromView(View.of(context))
+                      .copyWith(textScaler: TextScaler.linear(textScaleFactor)),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

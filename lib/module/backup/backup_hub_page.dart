@@ -9,6 +9,7 @@ import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
+import 'package:qinglong_app/base/ui/spring_scroll_view.dart';
 import 'package:qinglong_app/module/backup/backup_restore_page.dart';
 
 /// 文件备份聚合页：入口分发到「备份与恢复」（本地）与「WebDAV备份」（云）。
@@ -30,8 +31,7 @@ class _BackupHubPageState extends ConsumerState<BackupHubPage>
     final Widget scaffold = Scaffold(
       backgroundColor: Colors.transparent,
       appBar: QlAppBar(title: "文件备份"),
-      body: SingleChildScrollView(
-        primary: true,
+      body: SpringScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: Column(

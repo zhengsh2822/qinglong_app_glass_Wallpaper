@@ -32,14 +32,14 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val SHARE_CHANNEL = "com.qlapp.qinglong_app/share"
     private val FILE_PICKER_CHANNEL = "com.qlapp.qinglong_app/file_picker"
     private val WEBVIEW_CHANNEL = "com.qlapp.qinglong_app/webview"

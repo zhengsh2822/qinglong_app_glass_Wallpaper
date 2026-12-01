@@ -7,7 +7,6 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/highlight/selectable_code_view.dart';
-import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/module/config/config_actions.dart';
 import 'package:qinglong_app/module/config/config_bean.dart';
@@ -24,17 +23,22 @@ class ConfigDetailPage extends ConsumerStatefulWidget {
   ConsumerState<ConfigDetailPage> createState() => _ConfigDetailPageState();
 }
 
-class _ConfigDetailPageState extends ConsumerState<ConfigDetailPage>
-    with LazyLoadState<ConfigDetailPage> {
+class _ConfigDetailPageState extends ConsumerState<ConfigDetailPage> {
   String? sourceContent;
+  String? _pendingContent;
+  Animation<double>? _routeAnimation;
 
   @override
   void initState() {
+    super.initState();
     sourceContent = widget.content;
     if (sourceContent != null && sourceContent!.isNotEmpty) {
       isLoading = false;
+    } else {
+      // 转场一开始就发起请求，与容器展开动画并行；
+      // 不再等动画结束才开始加载（那是打开大文件的主要延迟来源）
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadContent());
     }
-    super.initState();
   }
 
   @override
@@ -77,44 +81,68 @@ class _ConfigDetailPageState extends ConsumerState<ConfigDetailPage>
           ),
         ],
       ),
-      body:
-          isLoading
-              ? const Center(child: LoadingWidget())
-              : SafeArea(
-                top: false,
-                bottom: false,
-                child: SelectableCodeView(
-                  source: sourceContent ?? "",
-                  language: LanguageUtils.fromFileName(widget.bean.title ?? ""),
-                ),
+      body: isLoading
+          ? const Center(child: LoadingWidget())
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: SelectableCodeView(
+                source: sourceContent ?? "",
+                language: LanguageUtils.fromFileName(widget.bean.title ?? ""),
               ),
+            ),
     );
   }
 
-  void loadData(ConfigBean bean) async {
-    HttpResponse<String> result = await SingleAccountPageState.ofApi(
-      context,
-    ).content(bean.value!);
+  Future<void> _loadContent() async {
+    if (!mounted) return;
+    HttpResponse<String> result = await SingleAccountPageState.ofApi(context)
+        .content(widget.bean.value!);
+    if (!mounted) return;
     if (result.success && result.bean != null) {
-      sourceContent = result.bean;
-      isLoading = false;
-      setState(() {});
+      _applyContent(result.bean!);
     } else {
       result.message!.toast();
     }
   }
 
-  bool isLoading = true;
+  /// 请求可能先于转场结束返回：先暂存，等展开动画完成后再一次性刷新，
+  /// 避免内容构建与转场动画叠加导致掉帧（体感仍是转场结束即出内容）。
+  void _applyContent(String content) {
+    final Animation<double>? anim = ModalRoute.of(context)?.animation;
+    if (anim != null && anim.status != AnimationStatus.completed) {
+      _pendingContent = content;
+      _routeAnimation = anim;
+      anim.addStatusListener(_onRouteAnimStatus);
+      return;
+    }
+    _setContent(content);
+  }
 
-  @override
-  void onLazyLoad() {
-    if (sourceContent == null || sourceContent!.isEmpty) {
-      loadData(widget.bean);
+  void _onRouteAnimStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _routeAnimation?.removeStatusListener(_onRouteAnimStatus);
+    _routeAnimation = null;
+    final String? content = _pendingContent;
+    _pendingContent = null;
+    if (content != null) {
+      _setContent(content);
     }
   }
 
+  void _setContent(String content) {
+    if (!mounted) return;
+    setState(() {
+      sourceContent = content;
+      isLoading = false;
+    });
+  }
+
+  bool isLoading = true;
+
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteAnimStatus);
     EasyLoading.dismiss();
     super.dispose();
   }

@@ -14,8 +14,12 @@ class InAppPurchasePage extends ConsumerStatefulWidget {
 }
 
 class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
+  /// 全局字重（build 顶部统一 watch，供 helper 方法使用）
+  FontWeight _globalFw = FontWeight.w400;
+
   @override
   Widget build(BuildContext context) {
+    _globalFw = FontWeight(ref.watch(textWeightProvider));
     // 骨架机制已移除：容器转场 + PageSnapshot 冻结帧下，静态内容页在推入
     // 动画期间由快照承载，无掉帧风险；内容从首帧起就在，无需占位。
     return Scaffold(
@@ -27,34 +31,37 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildSection("新增功能与设计", [
-                "全局可更换壁纸：渐变/纯色/相册/网络四类型，模糊/蒙层可调，支持自动切换壁纸池",
-                "底部液态玻璃导航栏：实时采样流光玻璃，双击导航栏/状态栏回页面顶部",
-                "统一毛玻璃设计：卡片/弹窗/顶部导航风格一致，支持卡片纯色模式（可自定义颜色）",
-                "全局字体调节：字号 + 字重四档（400/500/600/700）全页面统一跟随",
-                "超长脚本分块懒加载，10000+ 行秒开不卡顿",
-                "定时任务卡片新设计：状态竖条/胶囊标签/一键运行停止按钮",
-                "安卓沉浸式适配：小白条+状态栏透明，兼容澎湃 OS",
-                "仪表盘对齐 Web 端：7 日趋势折线图、耗时/次数 Top5、实时运行态、系统资源",
-                "脚本搜索（正则高亮）、京东助手、悬浮时钟、iOS 风格文本选择放大镜",
+              _buildSection("核心特色", [
+                "全局可更换壁纸：渐变/纯色/相册/网络，模糊/蒙层/自动切换",
+                "液态玻璃导航栏 + 胶囊 Tab",
+                "多账号同时登录，数据按账号隔离",
+                "仪表盘对齐 Web 端（趋势 / Top5 / 运行态）",
+                "任务、环境变量、配置、脚本、订阅、日志全功能覆盖",
+                "脚本历史版本、单任务多定时规则",
               ], isAdvance: true),
               const SizedBox(height: 15),
-              _buildSection("性能与功耗优化", [
-                "Flutter 3.44.4 + Dart 3.12 + Impeller 渲染引擎，性能大幅提升",
-                "卡片纯色模式可关闭模糊，显著降低 GPU 压力",
-                "定时任务列表虚拟滚动，大量任务不卡顿",
+              _buildSection("体验优化", [
+                "全局字号 / 字重调节",
+                "统一文本选择菜单 + iOS 放大镜",
+                "脚本常驻过滤 + 正则搜索",
+                "日志尾部快速渲染、完整日志与图片预览",
+                "悬浮时钟、沉浸搜索框",
+                "页面转场：容器展开 / 经典右滑可切换",
               ], isAdvance: true),
               const SizedBox(height: 15),
               _buildSection("高级功能", [
-                "多账号同时登录，不限账号个数",
-                "Face ID / 指纹解锁 APP",
-                "环境变量/配置/订阅实时备份，最高 100 天历史",
-                "剪切板识别自动填入、远程上传文件",
-                "字体设置（字号/字重）、拖拽排序、批量操作",
+                "AI 助手（内置 / 远程 + MCP）",
+                "AI 会话按账号、面板隔离",
+                "本地 / tgz / WebDAV / iCloud 备份",
+                "指纹 / 面容解锁、京东助手",
+                "拖拽排序、批量操作、超大脚本文件分享",
               ], isAdvance: true),
               const SizedBox(height: 15),
-              _buildSection("基础功能", [
-                "定时任务（运行/禁用/删除/日志）、环境变量、配置文件、脚本、依赖管理、订阅管理、实时日志、通知设置、仪表盘、应用设置",
+              _buildSection("性能与兼容", [
+                "Flutter 3.47.9 + Impeller",
+                "小白条 / 状态栏沉浸适配（兼容澎湃 OS）",
+                "长列表懒加载，超长脚本流畅",
+                "后台暂停轮询，省电省流量",
               ], isAdvance: false),
               const SizedBox(height: 30),
               Center(
@@ -90,7 +97,7 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
             style: TextStyle(
               color: ref.watch(themeProvider).themeColor.titleColor(),
               fontSize: 18,
-              fontWeight: FontWeight.w600,
+              fontWeight: _globalFw,
             ),
           ),
           const SizedBox(height: 10),

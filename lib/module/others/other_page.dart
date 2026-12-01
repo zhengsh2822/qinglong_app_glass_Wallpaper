@@ -167,12 +167,12 @@ class OtherPageState extends ConsumerState<OtherPage>
     super.build(context);
     final themeState = ref.watch(themeProvider);
     _headerIsCyber = themeState.themeMode == modeCyber;
-    _headerTitleColor =
-        _headerIsCyber
-            ? CyberColors.titleWhite
-            : themeState.themeColor.titleColor();
-    _headerDescColor =
-        _headerIsCyber ? CyberColors.descColor : AppleColors.textSecondary;
+    _headerTitleColor = _headerIsCyber
+        ? CyberColors.titleWhite
+        : themeState.themeColor.titleColor();
+    _headerDescColor = _headerIsCyber
+        ? CyberColors.descColor
+        : AppleColors.textSecondary;
     _featurePrimaryColor = themeState.primaryColor;
     _featureTitleColor = themeState.themeColor.titleColor();
     // 功能按钮字重跟随全局设置（我的页各功能入口统一）
@@ -184,15 +184,12 @@ class OtherPageState extends ConsumerState<OtherPage>
       },
       child: SizedBox(
         width: MediaQuery.of(context).size.width,
-        height: MediaQuery.of(context).size.height,
         child: SingleChildScrollView(
           controller: _scrollController,
           padding: EdgeInsets.only(
             top: MediaQuery.of(context).padding.top,
-            bottom:
-                MediaQuery.of(context).viewPadding.bottom +
-                kBottomNavigationBarHeight +
-                50,
+            // 与其他三个底部 Tab 页一致：仅预留导航栏高度 + 标准留白
+            bottom: kBottomNavigationBarHeight + 50,
           ),
           child: Column(
             children: [
@@ -214,11 +211,6 @@ class OtherPageState extends ConsumerState<OtherPage>
               const SizedBox(height: 12),
               // 基础功能
               _buildBasicCard(),
-              SizedBox(
-                height:
-                    kBottomNavigationBarHeight +
-                    MediaQuery.of(context).viewPadding.bottom,
-              ),
             ],
           ),
         ),
@@ -254,8 +246,8 @@ class OtherPageState extends ConsumerState<OtherPage>
       // 布局未完成时保持原行为，避免点击失效
       Navigator.of(context).push(
         PageRouteBuilder(
-          pageBuilder:
-              (context, animation1, animation2) => const ChangeAccountPage(),
+          pageBuilder: (context, animation1, animation2) =>
+              const ChangeAccountPage(),
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
         ),
@@ -278,8 +270,8 @@ class OtherPageState extends ConsumerState<OtherPage>
             background: const WallpaperBackground(cacheBlur: true),
             sourceBlurSigma: SpUtil.getDouble(spCardBlurSigma, defValue: 10),
             pageBackground: const Color(0xFF080A0D),
-            pageBuilder:
-                (context, animation) => ChangeAccountPage(animation: animation),
+            pageBuilder: (context, animation) =>
+                ChangeAccountPage(animation: animation),
           ),
         )
         .whenComplete(() {
@@ -321,27 +313,22 @@ class OtherPageState extends ConsumerState<OtherPage>
                   clipper: ShapeBorderClipper(
                     shape: appCornerBorder(radius: 18),
                   ),
-                  child:
-                      (userIcon != null && userIcon!.isNotEmpty)
-                          ? Image.network(
-                            userIcon!,
-                            width: 60,
-                            height: 60,
-                            cacheWidth: 120,
-                            cacheHeight: 120,
-                            errorBuilder: (_, __, ___) {
-                              return Image.asset(
-                                getImageByVIPLogo(),
-                                width: 60,
-                                height: 60,
-                              );
-                            },
-                          )
-                          : Image.asset(
-                            getImageByVIPLogo(),
-                            width: 60,
-                            height: 60,
-                          ),
+                  child: (userIcon != null && userIcon!.isNotEmpty)
+                      ? Image.network(
+                          userIcon!,
+                          width: 60,
+                          height: 60,
+                          cacheWidth: 120,
+                          cacheHeight: 120,
+                          errorBuilder: (_, __, ___) {
+                            return Image.asset(
+                              getImageByVIPLogo(),
+                              width: 60,
+                              height: 60,
+                            );
+                          },
+                        )
+                      : Image.asset(getImageByVIPLogo(), width: 60, height: 60),
                 ),
                 const SizedBox(width: 15),
                 Expanded(
@@ -354,13 +341,12 @@ class OtherPageState extends ConsumerState<OtherPage>
                         child: Text(
                           (SingleAccountPageState.ofUserInfo(context).alias ==
                                       null ||
-                                  SingleAccountPageState.ofUserInfo(
-                                    context,
-                                  ).alias!.isEmpty)
+                                  SingleAccountPageState.ofUserInfo(context)
+                                      .alias!
+                                      .isEmpty)
                               ? userName
-                              : SingleAccountPageState.ofUserInfo(
-                                context,
-                              ).alias!,
+                              : SingleAccountPageState.ofUserInfo(context)
+                                    .alias!,
                           maxLines: 1,
                           style: TextStyle(
                             color: _headerTitleColor,
@@ -409,12 +395,12 @@ class OtherPageState extends ConsumerState<OtherPage>
               _buildFeatureButton(
                 title:
                     getIt<SystemBean>(
-                          instanceName:
-                              (SingleAccountPageState.of(context)?.index ?? 0)
-                                  .toString(),
-                        ).isUpperVersion2_13_0()
-                        ? "订阅管理"
-                        : "拉库管理",
+                      instanceName:
+                          (SingleAccountPageState.of(context)?.index ?? 0)
+                              .toString(),
+                    ).isUpperVersion2_13_0()
+                    ? "订阅管理"
+                    : "拉库管理",
                 imagePath: "assets/images/icon_subsctibe.png",
                 iconSize: 28,
                 fontSize: 15,
@@ -428,8 +414,8 @@ class OtherPageState extends ConsumerState<OtherPage>
                   } else {
                     Navigator.of(context).push(
                       WallpaperPageRoute(
-                        builder:
-                            (context) => const TaskPage(onlyShowPullRepo: true),
+                        builder: (context) =>
+                            const TaskPage(onlyShowPullRepo: true),
                       ),
                     );
                   }
@@ -469,8 +455,8 @@ class OtherPageState extends ConsumerState<OtherPage>
         Navigator.of(context)
             .push(
               WallpaperPageRoute(
-                builder:
-                    (context) => const InAppPurchasePage(fromDirectly: true),
+                builder: (context) =>
+                    const InAppPurchasePage(fromDirectly: true),
               ),
             )
             .then((value) {
@@ -675,9 +661,8 @@ class OtherPageState extends ConsumerState<OtherPage>
                 title: "登录日志",
                 icon: CupertinoIcons.text_badge_checkmark,
                 onTap: () {
-                  if (SingleAccountPageState.ofUserInfo(
-                    context,
-                  ).useSecretLogined) {
+                  if (SingleAccountPageState.ofUserInfo(context)
+                      .useSecretLogined) {
                     "使用client_id方式登录无法获取登录日志".toast();
                   } else {
                     Navigator.of(context).pushNamed(Routes.routeLoginLog);
@@ -760,9 +745,8 @@ class OtherPageState extends ConsumerState<OtherPage>
                 title: "修改密码",
                 icon: CupertinoIcons.lock_shield,
                 onTap: () {
-                  if (SingleAccountPageState.ofUserInfo(
-                    context,
-                  ).useSecretLogined) {
+                  if (SingleAccountPageState.ofUserInfo(context)
+                      .useSecretLogined) {
                     "使用client_id方式登录无法修改密码".toast();
                   } else {
                     Navigator.of(context).push(
@@ -1016,7 +1000,9 @@ class OtherPageState extends ConsumerState<OtherPage>
         poetData.addAll(response.data as Map<String, dynamic>);
         desc.value = poetData["data"]?["content"]?.toString() ?? "欢迎使用青龙客户端";
       }
-    } catch (e) { /* ignore: failure is non-critical */ }
+    } catch (e) {
+      /* ignore: failure is non-critical */
+    }
   }
 }
 

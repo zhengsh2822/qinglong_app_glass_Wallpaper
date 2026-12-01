@@ -446,6 +446,13 @@ class MultiAccountPageState extends ConsumerState<MultiAccountPage>
         .then((value) {
           authenticated = value;
           setState(() {});
+        })
+        .catchError((Object e) {
+          // 生物识别不可用或底层报错（如设备未录入指纹）：直接放行，
+          // 避免用户被永久锁在解锁页
+          authenticated = true;
+          setState(() {});
+          "生物识别不可用，已跳过解锁".toast();
         });
   }
 

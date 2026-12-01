@@ -12,6 +12,7 @@ import 'package:qinglong_app/base/ui/button.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
+import 'package:qinglong_app/base/ui/spring_scroll_view.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/home/home_page.dart';
 import 'package:qinglong_app/module/home/system_bean.dart';
@@ -37,8 +38,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
     try {
       systemBean = getIt<SystemBean>(
-        instanceName:
-            (SingleAccountPageState.of(context)?.index ?? 0).toString(),
+        instanceName: (SingleAccountPageState.of(context)?.index ?? 0)
+            .toString(),
       );
     } catch (e) {
       systemBean = SystemBean(version: "2.10.13", fromAutoGet: false);
@@ -49,8 +50,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
       appBar: QlAppBar(title: "系统设置"),
-      body: SingleChildScrollView(
-        primary: true,
+      body: SpringScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -70,7 +70,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       children: [
                         SettingsSwitchRow(
                           icon: CupertinoIcons.smiley,
-                          title: "使用Face ID解锁",
+                          title: "指纹 / 面容解锁",
                           value: SpUtil.getBool(spOpenAuth, defValue: false),
                           onChanged: (open) async {
                             await SpUtil.putBool(spOpenAuth, open);
@@ -95,8 +95,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                               showConfirmDialog(
                                 context,
                                 title: '温馨提示',
-                                content:
-                                    '开启后可关闭多容器同时在线功能，减少APP对系统内存的消耗，通过长按首页 我的 切换账号',
+                                content: '开启后可关闭多容器同时在线功能，减少APP对系统内存的消耗，通过长按首页 我的 切换账号',
                                 cancelLabel: '知道了',
                                 confirmLabel: '确定',
                                 danger: false,
@@ -183,11 +182,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           Text(
                             "(${systemBean.version})",
                             style: TextStyle(
-                              color:
-                                  ref
-                                      .watch(themeProvider)
-                                      .themeColor
-                                      .descColor(),
+                              color: ref
+                                  .watch(themeProvider)
+                                  .themeColor
+                                  .descColor(),
                               fontSize: 12,
                             ),
                           ),
@@ -222,12 +220,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                           // 使用 rawAlias 避免退出登录时把 host 当作 alias 保存
                           SingleAccountPageState.ofUserInfo(context).rawAlias,
                         );
-                        Navigator.of(context).pushNamedAndRemoveUntil(
-                          Routes.routeLogin,
-                          (p) {
-                            return false;
-                          },
-                        );
+                        Navigator.of(context)
+                            .pushNamedAndRemoveUntil(Routes.routeLogin, (p) {
+                              return false;
+                            });
                       }
                     });
                   },
@@ -251,12 +247,10 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                       if (!context.mounted) return;
                       if (confirmed == true) {
                         clearData(context);
-                        Navigator.of(context).pushNamedAndRemoveUntil(
-                          Routes.routeLogin,
-                          (p) {
-                            return false;
-                          },
-                        );
+                        Navigator.of(context)
+                            .pushNamedAndRemoveUntil(Routes.routeLogin, (p) {
+                              return false;
+                            });
                       }
                     });
                   },
@@ -275,9 +269,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     getIt<MultiAccountUserInfoViewModel>().removeHistoryAccount(
       SingleAccountPageState.ofUserInfo(context).host,
     );
-    SingleAccountPageState.ofUserInfo(
-      context,
-    ).clearCurrentInfo(SingleAccountPageState.of(context)?.index ?? 0);
+    SingleAccountPageState.ofUserInfo(context)
+        .clearCurrentInfo(SingleAccountPageState.of(context)?.index ?? 0);
   }
 
   void _updateVersion(BuildContext context) async {
@@ -285,8 +278,8 @@ class _SettingPageState extends ConsumerState<SettingPage> {
 
     String currentVersion =
         getIt<SystemBean>(
-          instanceName:
-              (SingleAccountPageState.of(context)?.index ?? 0).toString(),
+          instanceName: (SingleAccountPageState.of(context)?.index ?? 0)
+              .toString(),
         ).version ??
         '';
 
