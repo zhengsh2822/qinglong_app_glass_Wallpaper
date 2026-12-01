@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qinglong_app/base/app_colors.dart';
 
 /// 赛博终端全局背景

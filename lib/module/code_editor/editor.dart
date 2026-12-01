@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show BuildContext, Key, StatelessWidget, ValueChanged, Widget;
+import 'package:material_ui/material_ui.dart' show BuildContext, Key, StatelessWidget, ValueChanged, Widget;
 
 import 'codemirror/impl.dart';
 import 'codemirror/io.dart' if (dart.library.html) 'codemirror/web.dart';

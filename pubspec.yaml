@@ -4,12 +4,10 @@ publish_to: 'none'
 version: 3.0.0+300
 
 environment:
-  sdk: ^3.7.2
+  sdk: ^3.13.0
 
 dependencies:
   flutter:
-    sdk: flutter
-  flutter_localizations:
     sdk: flutter
   cupertino_icons: ^1.0.8
   pointycastle: ^3.9.0
@@ -49,6 +47,8 @@ dependencies:
   # 液态玻璃组件库（底部导航 + 顶部 tab），整体纳入版本库见 packages/，与主题版对齐
   liquid_glass_easy:
     path: packages/liquid_glass_easy
+  material_ui: ^1.12.0
+  cupertino_ui: ^1.1.7
 
 dev_dependencies:
   flutter_test:

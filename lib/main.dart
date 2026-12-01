@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
@@ -25,7 +26,6 @@ import 'package:qinglong_app/base/ui/wallpaper_background.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/ql_debug_log.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:local_auth_android/local_auth_android.dart';
 
@@ -284,44 +284,45 @@ class QlAppState extends ConsumerState<QlApp> with WidgetsBindingObserver {
         KeyboardDismissNavigatorObserver(),
         ContainerCollapseTracker(),
       ],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      builder: EasyLoading.init(
-        builder: (BuildContext context, Widget? child) {
-          EasyLoading.instance.indicatorWidget = const LoadingWidget(
-            color: Colors.white,
-          );
-          final mediaQuery = MediaQuery.of(context);
-          return PageTapScope(
-            child: MediaQuery(
-              data: mediaQuery.copyWith(
-                textScaler: TextScaler.linear(textScaleFactor),
-                viewInsets:
-                    mediaQuery.viewInsets == EdgeInsets.zero
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (BuildContext context, Widget? child) {
+        // 第三方 UI 包仍使用框架 Material，桥接现代 Theme/本地化给它们
+        // ignore: deprecated_member_use
+        return MaterialUiCompatibilityBridge(
+          child: EasyLoading.init(
+            builder: (BuildContext context, Widget? child) {
+              EasyLoading.instance.indicatorWidget = const LoadingWidget(
+                color: Colors.white,
+              );
+              final mediaQuery = MediaQuery.of(context);
+              return PageTapScope(
+                child: MediaQuery(
+                  data: mediaQuery.copyWith(
+                    textScaler: TextScaler.linear(textScaleFactor),
+                    viewInsets: mediaQuery.viewInsets == EdgeInsets.zero
                         ? mediaQuery.viewInsets
                         : EdgeInsets.zero,
-              ),
-              child: ScrollConfiguration(
-                behavior: const ScrollPhysicsConfig(),
-                child: AnimatedTheme(
-                  data: theme,
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeInOutCubic,
-                  child: Stack(
-                    children: [
-                      const Positioned.fill(child: WallpaperBackground()),
-                      if (child != null) child,
-                    ],
+                  ),
+                  child: ScrollConfiguration(
+                    behavior: const ScrollPhysicsConfig(),
+                    child: AnimatedTheme(
+                      data: theme,
+                      duration: const Duration(milliseconds: 800),
+                      curve: Curves.easeInOutCubic,
+                      child: Stack(
+                        children: [
+                          const Positioned.fill(child: WallpaperBackground()),
+                          if (child != null) child,
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+              );
+            },
+          )(context, child),
+        );
+      },
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       theme: theme,
       home: const MultiAccountPage(),
@@ -403,7 +404,6 @@ class MultiAccountPageState extends ConsumerState<MultiAccountPage>
     _action = "";
   }
 
-
   @override
   void initState() {
     if (SpUtil.getBool(spSingleInstance, defValue: false)) {
@@ -464,12 +464,11 @@ class MultiAccountPageState extends ConsumerState<MultiAccountPage>
           SystemNavigator.pop();
         }
       },
-      child:
-          !authenticated
-              ? authWidget()
-              : (list.length == 1
-                  ? list.first
-                  : IndexedStack(index: _index, children: list)),
+      child: !authenticated
+          ? authWidget()
+          : (list.length == 1
+                ? list.first
+                : IndexedStack(index: _index, children: list)),
     );
   }
 
@@ -501,8 +500,8 @@ class MultiAccountPageState extends ConsumerState<MultiAccountPage>
     final isAvailable = await auth.canCheckBiometrics;
     final isDeviceSupported = await auth.isDeviceSupported();
     if (isAvailable && isDeviceSupported) {
-      final List<BiometricType> availableBiometrics =
-          await auth.getAvailableBiometrics();
+      final List<BiometricType> availableBiometrics = await auth
+          .getAvailableBiometrics();
       if (availableBiometrics.contains(BiometricType.face)) {
         faceID = true;
       } else {

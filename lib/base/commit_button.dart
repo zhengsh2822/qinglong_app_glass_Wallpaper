@@ -1,6 +1,6 @@
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import '../module/in_app_purchase_page.dart';
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
 

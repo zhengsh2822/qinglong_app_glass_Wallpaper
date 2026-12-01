@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 排序三角状态（对齐网页版排序指示器）
 /// - [none]：默认（按创建时间排序）→ 上下双三角描边空心

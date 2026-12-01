@@ -16,7 +16,7 @@
 // existing components can adopt these groups one at a time.
 // -----------------------------------------------------------------------------
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../liquid_glass_config.dart';
 import '../../utils/liquid_glass_blur.dart';

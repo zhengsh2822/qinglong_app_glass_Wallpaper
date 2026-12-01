@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 整页切换 · 弹簧轨道（S1 · 纯盖上，demos/nav_tab_spring_demo 验收选型）
 ///

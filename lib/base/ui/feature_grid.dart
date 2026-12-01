@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 「我的」页功能入口网格：每行固定 [perRow] 个、spaceEvenly 排布。
 ///

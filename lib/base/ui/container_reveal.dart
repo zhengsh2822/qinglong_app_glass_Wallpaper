@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 共享容器转场的「展开容器」：从 [originRect] 连续展开至全屏的裁剪窗口。
 ///

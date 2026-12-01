@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qinglong_app/base/ui/search_cell.dart';
 
 /// 固定顶部悬浮搜索框容器（对齐顶部 tab 大胶囊的悬浮机制）

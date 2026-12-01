@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 内容首次出现的柔和入场：淡入（+ 可选轻微上移归位）。
 ///

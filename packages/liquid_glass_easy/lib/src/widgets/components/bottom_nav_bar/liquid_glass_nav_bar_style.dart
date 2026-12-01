@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../liquid_glass_config.dart';
 import '../../liquid_glass_style.dart';

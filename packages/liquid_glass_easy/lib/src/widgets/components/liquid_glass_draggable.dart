@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Wraps [child] so a pan gesture drags it, with the same smoothness as the
 /// built-in `LiquidGlass` drag — and without baking drag into the lens itself.

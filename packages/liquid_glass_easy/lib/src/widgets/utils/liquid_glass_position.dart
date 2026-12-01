@@ -1,5 +1,5 @@
 // Abstract class representing a general position of a LiquidGlass lens
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract class LiquidGlassPosition {
   const LiquidGlassPosition();

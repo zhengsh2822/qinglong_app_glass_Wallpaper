@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Everything a [LiquidGlassGlyphBuilder] needs to draw one glyph in the
 /// state its host is currently rendering it.

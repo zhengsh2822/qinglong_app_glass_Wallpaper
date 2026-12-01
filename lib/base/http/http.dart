@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:dio/io.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' as foundation;
 
 import 'package:qinglong_app/base/http/http_cache.dart';
