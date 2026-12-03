@@ -7,6 +7,7 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/color_picker_sheet.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/spring_sheet.dart';
 
 import '../../base/sp_const.dart';
 import '../../utils/sp_utils.dart';
@@ -89,10 +90,9 @@ class _BlurSettingsPageState extends ConsumerState<BlurSettingsPage> {
   }
 
   void _showColorPicker() {
-    showModalBottomSheet(
+    // 统一走弹簧弹层（与其它底部弹层同款手感）
+    showSpringSheet(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (ctx) {
         return ColorPickerSheet(
           initialColor: _currentSolidColor,

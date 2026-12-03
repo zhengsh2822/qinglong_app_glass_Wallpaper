@@ -2,7 +2,6 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/sp_const.dart';
@@ -12,7 +11,9 @@ import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/progress_ring_loader.dart';
 import 'package:qinglong_app/base/ui/selectable_chip.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
+import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/wd_dbg.dart';
@@ -520,77 +521,83 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     }
     if (!mounted) return null;
     final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
-    return showModalBottomSheet<WebDavFile>(
+    return showSpringSheet<WebDavFile>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
       builder: (sheetContext) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.65,
-          ),
-          decoration: BoxDecoration(
-            color:
-                isCyber
-                    ? CyberColors.bg
-                    : ref.watch(themeProvider).themeMode == modeDark
-                    ? const Color(0xFF1C1C1E)
-                    : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Text(
-                "选择备份文件",
-                style: TextStyle(
-                  fontSize: 16,
-                  color: ref.watch(themeProvider).themeColor.titleColor(),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: GlowSheetContainer(
+              isCyber: isCyber,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.65,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DragHandle(isCyber: isCyber),
+                    Text(
+                      "选择备份文件",
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: ref.watch(themeProvider).themeColor.titleColor(),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: target.length,
+                        itemBuilder: (itemContext, i) {
+                          final f = target[i];
+                          return ListTile(
+                            dense: true,
+                            title: Text(
+                              f.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color:
+                                    ref
+                                        .watch(themeProvider)
+                                        .themeColor
+                                        .titleColor(),
+                              ),
+                            ),
+                            subtitle: Text(
+                              _fileSubtitle(f),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color:
+                                    ref
+                                        .watch(themeProvider)
+                                        .themeColor
+                                        .descColor(),
+                              ),
+                            ),
+                            trailing: Text(
+                              f.name.endsWith("_data.qlbak") ? "快照" : "全量",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color:
+                                    ref
+                                        .watch(themeProvider)
+                                        .themeColor
+                                        .descColor(),
+                              ),
+                            ),
+                            onTap: () => Navigator.of(sheetContext).pop(f),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: target.length,
-                  itemBuilder: (itemContext, i) {
-                    final f = target[i];
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        f.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color:
-                              ref.watch(themeProvider).themeColor.titleColor(),
-                        ),
-                      ),
-                      subtitle: Text(
-                        _fileSubtitle(f),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color:
-                              ref.watch(themeProvider).themeColor.descColor(),
-                        ),
-                      ),
-                      trailing: Text(
-                        f.name.endsWith("_data.qlbak") ? "快照" : "全量",
-                        style: TextStyle(
-                          fontSize: 12,
-                          color:
-                              ref.watch(themeProvider).themeColor.descColor(),
-                        ),
-                      ),
-                      onTap: () => Navigator.of(sheetContext).pop(f),
-                    );
-                  },
-                ),
-              ),
-              SizedBox(height: MediaQuery.of(sheetContext).padding.bottom + 10),
-            ],
+            ),
           ),
         );
       },

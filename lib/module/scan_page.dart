@@ -1,4 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -177,40 +176,13 @@ class ScanPageState extends ConsumerState<ScanPage> {
       scaning = false;
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
         if (jsInstalled.isNotEmpty || pyInstalled.isNotEmpty) {
-          final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
-          if (isCyber) {
-            showConfirmDialog(
-              context,
-              title: '本次已安装如下依赖',
-              content:
-                  'NodeJS:\n ${jsInstalled.join("\n").toString()} \n Python3:\n ${pyInstalled.join("\n").toString()}',
-              confirmLabel: '知道了',
-            );
-            return;
-          }
-          showCupertinoDialog(
-            context: context,
-            useRootNavigator: false,
-            builder:
-                (childContext) => CupertinoAlertDialog(
-                  title: const Text("本次已安装如下依赖"),
-                  content: Text(
-                    "NodeJS:\n ${jsInstalled.join("\n").toString()} \n Python3:\n ${pyInstalled.join("\n").toString()}",
-                  ),
-                  actions: [
-                    CupertinoDialogAction(
-                      child: Text(
-                        "知道了",
-                        style: TextStyle(
-                          color: ref.watch(themeProvider).primaryColor,
-                        ),
-                      ),
-                      onPressed: () {
-                        Navigator.of(childContext).pop();
-                      },
-                    ),
-                  ],
-                ),
+          showConfirmDialog(
+            context,
+            title: '本次已安装如下依赖',
+            content:
+                'NodeJS:\n ${jsInstalled.join("\n").toString()} \n Python3:\n ${pyInstalled.join("\n").toString()}',
+            cancelLabel: null,
+            confirmLabel: '知道了',
           );
         } else {
           "暂未发现缺失的依赖".toast();

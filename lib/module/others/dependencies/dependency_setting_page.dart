@@ -8,6 +8,7 @@ import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
@@ -201,27 +202,24 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
       debugPrint('[DependencySetting] 保存失败:\n$detail');
       await Clipboard.setData(ClipboardData(text: detail));
       if (!mounted) return;
-      await showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: CyberColors.bg,
-          title: Text('保存失败', style: TextStyle(color: CyberColors.titleWhite)),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: CopyableSelectableText(
-                detail,
-                style: TextStyle(color: CyberColors.descColor, fontSize: 12, fontFamily: 'MiSans'),
+      await showConfirmDialog(
+        context,
+        title: '保存失败',
+        contentWidget: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 260),
+          child: SingleChildScrollView(
+            child: CopyableSelectableText(
+              detail,
+              style: TextStyle(
+                color: ref.read(themeProvider).themeColor.descColor(),
+                fontSize: 12,
+                fontFamily: 'MiSans',
               ),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('关闭', style: TextStyle(color: CyberColors.cyan)),
-            ),
-          ],
         ),
+        cancelLabel: null,
+        confirmLabel: '关闭',
       );
     }
   }

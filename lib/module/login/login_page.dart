@@ -18,9 +18,9 @@ import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_dialog.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
-import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/in_app_purchase_page.dart';
@@ -661,90 +661,67 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  /// 历史账号底部弹窗（卡片圆角统一 18px）
+  /// 历史账号底部弹窗（统一弹簧弹层 + 高光卡片）
   void _showHistoryAccountsSheet(bool isCyber) {
     showSpringSheet(
       context: context,
       builder: (sheetContext) {
         final accounts = getIt<MultiAccountUserInfoViewModel>().historyAccounts;
-        final sheetBg =
-            isCyber
-                ? Colors.transparent
-                : (ref.read(themeProvider).themeMode == modeDark
-                    ? const Color(0xE61C1C1E)
-                    : AppleColors.bgPrimary.withValues(alpha: 0.78));
-        return OptimizedFrostedGlass(
-          sigma: SpUtil.getDouble(spCardBlurSigma, defValue: 4),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-          forceOpaqueSolid: true,
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.7,
-            ),
-            decoration: ShapeDecoration(
-              shape: appCornerBorder(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: GlowSheetContainer(
+              isCyber: isCyber,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.7,
                 ),
-              ),
-              color: sheetBg,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 拖拽条
-                  Container(
-                    margin: const EdgeInsets.only(top: 12, bottom: 8),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color:
-                          isCyber
-                              ? CyberColors.cyan.withValues(alpha: 0.3)
-                              : Colors.grey[400],
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 20,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        "历史账号",
-                        style: TextStyle(
-                          fontSize: 16,
-                          // 弹窗卡片标题跟随全局字体粗细
-                          fontWeight: FontWeight(ref.read(textWeightProvider)),
-                          color:
-                              isCyber
-                                  ? CyberColors.cyan
-                                  : ref
-                                      .read(themeProvider)
-                                      .themeColor
-                                      .titleColor(),
-                          fontFamily: 'MiSans',
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DragHandle(isCyber: isCyber),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 20,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "历史账号",
+                          style: TextStyle(
+                            fontSize: 16,
+                            // 弹窗卡片标题跟随全局字体粗细
+                            fontWeight: FontWeight(
+                              ref.read(textWeightProvider),
+                            ),
+                            color:
+                                isCyber
+                                    ? CyberColors.cyan
+                                    : ref
+                                        .read(themeProvider)
+                                        .themeColor
+                                        .titleColor(),
+                            fontFamily: 'MiSans',
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 20),
-                      itemCount: accounts.length,
-                      itemBuilder:
-                          (context, index) => _buildHistoryAccountCard(
-                            accounts[index],
-                            isCyber,
-                          ),
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(bottom: 20),
+                        itemCount: accounts.length,
+                        itemBuilder:
+                            (context, index) => _buildHistoryAccountCard(
+                              accounts[index],
+                              isCyber,
+                            ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

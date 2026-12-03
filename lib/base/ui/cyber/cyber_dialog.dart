@@ -2,21 +2,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/app_colors.dart';
-import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
+import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
-import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/extension.dart';
-import 'package:qinglong_app/utils/sp_utils.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 class CyberDialog {
   static const double borderRadius = 18.0;
   static const double blurSigma = 10.0;
   static const double dimOpacity = 0.3;
-  // 压暗层浓度：过深会在动画/加载期间呈现"黑色背景"观感，压淡以突出毛玻璃
-  static const double barrierDim = 0.35;
+  // 压暗层浓度：与项目统一弹窗（confirm_dialog 的 _dialogBarrierDim）保持一致
+  static const double barrierDim = 0.65;
 
   static Future<T?> show<T>({
     required BuildContext context,
@@ -44,10 +42,6 @@ class CyberDialog {
           animation: curved,
           builder: (context, _) {
             final t = curved.value;
-            final baseSigma = SpUtil.getDouble(
-              spCardBlurSigma,
-              defValue: CyberDialog.blurSigma,
-            );
             return Material(
               color: Colors.transparent,
               child: Stack(
@@ -65,36 +59,14 @@ class CyberDialog {
                     child: Opacity(
                       opacity: t,
                       child: Transform.scale(
-                        scale: 0.92 + 0.08 * t,
+                        scale: 0.94 + 0.06 * t,
                         child: Padding(
                           padding: padding,
-                          // 统一毛玻璃封装：sigma<=0 时自动退化为纯色（无 BackdropFilter）
-                          child: OptimizedFrostedGlass(
-                            sigma: baseSigma,
-                            borderRadius: BorderRadius.circular(
-                              CyberDialog.borderRadius,
-                            ),
-                            forceOpaqueSolid: true,
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(
-                                28,
-                                28,
-                                28,
-                                24,
-                              ),
-                              decoration: ShapeDecoration(
-                                shape: appCornerBorder(
-                                  radius: CyberDialog.borderRadius,
-                                  side: BorderSide(
-                                    color: CyberColors.cyan.withValues(
-                                      alpha: 0.2,
-                                    ),
-                                    width: 0.5,
-                                  ),
-                                ),
-                              ),
-                              child: child,
-                            ),
+                          // 与项目统一弹窗同款高光内发光卡（赛博配色）
+                          child: CapsuleGlowCard.continuous(
+                            isCyber: true,
+                            padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
+                            child: child,
                           ),
                         ),
                       ),

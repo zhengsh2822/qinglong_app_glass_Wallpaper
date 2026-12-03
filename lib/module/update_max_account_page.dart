@@ -1,4 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,25 +100,6 @@ class _UpdateMaxAccountPageState extends ConsumerState<UpdateMaxAccountPage> {
       return;
     }
 
-    final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
-    if (isCyber) {
-      showConfirmDialog(
-        context,
-        title: '温馨提示',
-        content: '你设置了${controller.text}个最大登录数,确定吗?',
-        confirmLabel: '确实',
-        danger: false,
-      ).then((confirmed) {
-        if (!context.mounted) return;
-        if (confirmed == true) {
-          MultiAccountUserInfoViewModel.updateMaxAccount(
-            int.tryParse(controller.text.toString()) ?? count,
-          );
-          _restartApp(context);
-        }
-      });
-      return;
-    }
     showConfirmDialog(
       context,
       title: "温馨提示",
@@ -136,38 +116,14 @@ class _UpdateMaxAccountPageState extends ConsumerState<UpdateMaxAccountPage> {
   }
 
   void _restartApp(BuildContext context) {
-    final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
-    if (isCyber) {
-      showConfirmDialog(
-        context,
-        title: '提示',
-        content: '重启APP后，相关功能将会启用',
-        confirmLabel: '知道了',
-        danger: false,
-      ).then((confirmed) {
-        if (confirmed == true) {
-          setState(() {});
-        }
-      });
-      return;
-    }
-    showCupertinoDialog(
-      useRootNavigator: false,
-      context: context,
-      builder:
-          (context) => CupertinoAlertDialog(
-            title: const Text("提示"),
-            content: const Text("重启APP后，相关功能将会启用"),
-            actions: [
-              CupertinoDialogAction(
-                child: const Text("知道了"),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  setState(() {});
-                },
-              ),
-            ],
-          ),
-    );
+    showConfirmDialog(
+      context,
+      title: '提示',
+      content: '重启APP后，相关功能将会启用',
+      cancelLabel: null,
+      confirmLabel: '知道了',
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 }

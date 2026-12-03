@@ -10,7 +10,7 @@ import 'package:qinglong_app/base/ui/glow_sheet.dart';
 /// 通用底部弹窗选择器（可复用组件）
 ///
 /// 用于替代原生 DropdownButtonFormField 等"顶部下拉"控件，
-/// 从底部弹出（showModalBottomSheet），风格对齐：
+/// 从底部弹出（[showSpringSheet] 弹簧弹层），风格对齐：
 /// - 选择通知方式弹窗（push_setting_page）
 /// - 脚本目录选择弹窗（upload_script_widget）
 ///

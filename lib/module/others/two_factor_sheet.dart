@@ -9,9 +9,10 @@ import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/button.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
-import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
+import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
 /// 两步验证启用弹层（对齐青龙面板「安全设置 → 两步验证」三步流程）。
@@ -23,14 +24,9 @@ import 'package:qinglong_app/utils/extension.dart';
 /// 返回 true 表示启用成功。面板启用后会清空所有 token，
 /// 调用方需要清本地登录态并退回登录页。
 Future<bool?> showTwoFactorSheet(BuildContext context) {
-  return showModalBottomSheet<bool>(
+  // 统一走弹簧弹层（弹出/关闭/拖拽松手/中途打断与其它底部弹层同款）
+  return showSpringSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    enableDrag: true,
-    isDismissible: true,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
     builder: (context) => const _TwoFactorSheet(),
   );
 }
@@ -125,16 +121,23 @@ class _TwoFactorSheetState extends ConsumerState<_TwoFactorSheet> {
     // 键盘避让统一走 KeyboardAvoidingView（main.dart 全局把
     // MediaQuery.viewInsets 归零了，读 MediaQuery 拿不到键盘高度）
     return KeyboardAvoidingView(
-      child: GlassCard(
-        margin: const EdgeInsets.all(15),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        sigma: 10,
-        forceOpaqueSolid: true,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: GlowSheetContainer(
+            isCyber: theme.themeMode == modeCyber,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DragHandle(isCyber: theme.themeMode == modeCyber),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
               Text(
                 "启用两步验证",
                 style: TextStyle(
@@ -208,7 +211,12 @@ class _TwoFactorSheetState extends ConsumerState<_TwoFactorSheet> {
                 "启用后当前登录会失效，需要重新登录，登录时需输入验证码。",
                 style: TextStyle(fontSize: 12, color: descColor, height: 1.5),
               ),
-            ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -3,14 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
-import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/hsl_color_picker.dart';
 
 /// 颜色选择器底部弹窗（可复用组件）
 ///
 /// 用于需要自定义颜色的设置项（字体颜色 / 卡片纯色等），
 /// 内部使用 [HslColorPicker]（色相/饱和度/明度 3 滑块）+ 顶部色块预览。
-/// 通过 [showModalBottomSheet] 弹出，背景透明 + 毛玻璃卡片。
+/// 通过 [showSpringSheet] 弹出，与其它底部弹层统一（弹簧 + 高光内发光卡）。
 class ColorPickerSheet extends ConsumerStatefulWidget {
   /// 弹窗标题
   final String title;
@@ -55,15 +55,23 @@ class _ColorPickerSheetState extends ConsumerState<ColorPickerSheet> {
     final titleColor = theme.themeColor.titleColor();
     final descColor = theme.themeColor.descColor();
 
-    return GlassCard(
-      margin: const EdgeInsets.all(15),
-      padding: const EdgeInsets.fromLTRB(20, 15, 20, 20),
-      sigma: 10,
-      forceOpaqueSolid: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: GlowSheetContainer(
+          isCyber: theme.themeMode == modeCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DragHandle(isCyber: theme.themeMode == modeCyber),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
           Row(
             children: [
               Expanded(
@@ -189,7 +197,13 @@ class _ColorPickerSheetState extends ConsumerState<ColorPickerSheet> {
               ),
             ],
           ),
-        ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

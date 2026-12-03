@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/http/api.dart';
 import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
+import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
@@ -150,11 +152,6 @@ bool isAsciiArtLine(String line) {
 /// ============================================================
 /// 行渲染器
 /// ============================================================
-
-/// 空白回调（用于 loading 状态下禁用按钮）
-class _NoopCallback {
-  static void instance() {}
-}
 
 /// 连续文本块（多行合并成一个 SelectableText，跨行自由框选复制）
 Widget buildTextBlock(String text, TextStyle? baseStyle) {
@@ -403,42 +400,29 @@ class _PathActionSheetState extends ConsumerState<_PathActionSheet> {
   }
 
   void _showFetchFailedDialog(GetBytesResult? r) {
-    // 必须用 builder 自己的 context 来 pop dialog
-    // 否则外层 _PathActionSheetState.context（ActionSheet 已被关闭）会让 pop 无效
-    showCupertinoDialog(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('拉取失败'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: SingleChildScrollView(
-            child: Text(
-              '青龙接口未找到该文件（常见原因：路径不在 /ql/scripts 目录）。\n\n'
-              '可手动复制路径到 PC 端青龙面板查看。\n\n'
-              '错误: ${r?.code ?? "-"} · ${r?.message ?? ""}\n'
-              '响应: ${r?.bodyPreview ?? ""}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF555555)),
-            ),
+    showConfirmDialog(
+      context,
+      title: '拉取失败',
+      contentWidget: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 260),
+        child: SingleChildScrollView(
+          child: Text(
+            '青龙接口未找到该文件（常见原因：路径不在 /ql/scripts 目录）。\n\n'
+            '可手动复制路径到 PC 端青龙面板查看。\n\n'
+            '错误: ${r?.code ?? "-"} · ${r?.message ?? ""}\n'
+            '响应: ${r?.bodyPreview ?? ""}',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF555555)),
           ),
         ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: widget.path));
-              if (dialogContext.mounted) {
-                Navigator.of(dialogContext).pop();
-              }
-            },
-            child: const Text('复制路径'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
       ),
-    );
+      // 取消位 = 复制路径；关闭位 = 仅关闭
+      cancelLabel: '复制路径',
+      confirmLabel: '关闭',
+    ).then((closed) async {
+      if (closed == false && widget.path.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: widget.path));
+      }
+    });
   }
 
   Future<void> _copyPath() async {
@@ -460,31 +444,89 @@ class _PathActionSheetState extends ConsumerState<_PathActionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoActionSheet(
-      title: Text(widget.path),
-      message: const Text('选择操作'),
-      actions: [
-        if (_loading)
-          const CupertinoActionSheetAction(
-            onPressed: _NoopCallback.instance,
-            child: CupertinoActivityIndicator(),
-          )
-        else
-          CupertinoActionSheetAction(
-            isDefaultAction: true,
-            onPressed: _onTapFetch,
-            child: const Text('尝试拉取图片'),
+    final theme = ref.watch(themeProvider);
+    final bool isCyber = theme.themeMode == modeCyber;
+    final Color descColor = theme.themeColor.descColor();
+    final Color dividerColor =
+        isCyber ? const Color(0x22FFFFFF) : const Color(0xFFE5E5EA);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: GlowSheetContainer(
+          isCyber: isCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DragHandle(isCyber: isCyber),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '选择操作',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight(ref.watch(textWeightProvider)),
+                        color: theme.themeColor.titleColor(),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.path,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: descColor),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 0.5, color: dividerColor),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: CupertinoActivityIndicator(),
+                )
+              else
+                _actionRow('尝试拉取图片', _onTapFetch, dividerColor),
+              _actionRow('复制路径', _onTapCopy, dividerColor),
+              const SizedBox(height: 4),
+            ],
           ),
-        CupertinoActionSheetAction(
-          onPressed: _onTapCopy,
-          child: const Text('复制路径'),
         ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        onPressed: () => Navigator.of(context).pop(),
-        isDestructiveAction: true,
-        child: const Text('取消'),
       ),
+    );
+  }
+
+  /// 操作行：不自动关闭弹层（具体动作自行 pop，避免重复 pop 页面）
+  Widget _actionRow(String label, VoidCallback onTap, Color dividerColor) {
+    final Color accent = ref.watch(themeProvider).primaryColor;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 54,
+              width: double.infinity,
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: accent,
+                    fontFamily: 'MiSans',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Divider(height: 0.5, color: dividerColor),
+      ],
     );
   }
 }

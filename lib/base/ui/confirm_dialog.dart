@@ -1,18 +1,14 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
-import 'package:qinglong_app/base/ui/blur_effect.dart';
 import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
-const double _dialogBorderRadius = 18.0;
 const double _dialogBarrierDim = 0.65;
 const Duration _dialogTransitionDuration = Duration(milliseconds: 400);
 const double _dialogButtonRadius = 12.0;
@@ -195,7 +191,6 @@ Widget _buildDialogPage({
   required _DialogTheme theme,
   required Animation<double> animation,
   VoidCallback? onBarrierTap,
-  bool useGlow = false,
   bool isCyber = false,
 }) {
   final curved = CurvedAnimation(
@@ -203,60 +198,8 @@ Widget _buildDialogPage({
     curve: Curves.easeOutCubic,
     reverseCurve: Curves.easeInCubic,
   );
-  // 高光内发光卡片模式（日志设置等弹窗对齐新设计语言）
-  if (useGlow) {
-    return AnimatedBuilder(
-      animation: curved,
-      builder: (context, _) {
-        final t = curved.value;
-        return Material(
-          color: Colors.transparent,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  onTap: onBarrierTap,
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    color: Colors.black.withValues(
-                      alpha: _dialogBarrierDim * t,
-                    ),
-                  ),
-                ),
-              ),
-              KeyboardAvoidingView(child: Center(
-                child: Opacity(
-                  opacity: t,
-                  child: Transform.scale(
-                    scale: 0.94 + 0.06 * t,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 380),
-                        child: CapsuleGlowCard.continuous(
-                          isCyber: isCyber,
-                          isPinned: false,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              )),
-            ],
-          ),
-        );
-      },
-    );
-  }
-  // 读取毛玻璃开关（动画期间不变化，避免每帧重读）
-  final bool blurEnabled = ProviderScope.containerOf(
-    context,
-  ).read(blurEffectProvider);
-  // 毛玻璃关闭时背景置为完全不透明（纯色），符合"关闭=纯色"契约
-  final Color cardBg =
-      blurEnabled ? theme.cardBg : theme.cardBg.withValues(alpha: 1.0);
-
+  // 项目唯一弹窗卡壳：高光内发光卡（CapsuleGlowCard），
+  // 旧的毛玻璃卡 `_dialogCard` 分支已移除（2026-12 弹窗统一）
   return AnimatedBuilder(
     animation: curved,
     builder: (context, _) {
@@ -283,21 +226,10 @@ Widget _buildDialogPage({
                     padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 380),
-                      child: ClipPath(
-                        clipper: ShapeBorderClipper(
-                          shape: appCornerBorder(radius: _dialogBorderRadius),
-                        ),
-                        child:
-                            blurEnabled
-                                ? BackdropFilter(
-                                  // sigma 固定，不随动画 t 变化，避免每帧重算模糊
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 20,
-                                    sigmaY: 20,
-                                  ),
-                                  child: _dialogCard(cardBg, theme, child),
-                                )
-                                : _dialogCard(cardBg, theme, child),
+                      child: CapsuleGlowCard.continuous(
+                        isCyber: isCyber,
+                        isPinned: false,
+                        child: child,
                       ),
                     ),
                   ),
@@ -308,21 +240,6 @@ Widget _buildDialogPage({
         ),
       );
     },
-  );
-}
-
-/// 弹窗卡片背景容器（提取复用，避免 blurEnabled 分支重复代码）
-Widget _dialogCard(Color cardBg, _DialogTheme theme, Widget child) {
-  return Container(
-    decoration: ShapeDecoration(
-      shape: appCornerBorder(
-        radius: _dialogBorderRadius,
-        side: BorderSide(color: theme.borderColor, width: theme.borderWidth),
-      ),
-      color: cardBg,
-      shadows: theme.shadows,
-    ),
-    child: child,
   );
 }
 
@@ -361,7 +278,10 @@ Widget _buildDialogButtons({
 Future<bool?> showConfirmDialog(
   BuildContext context, {
   required String title,
-  required String content,
+  String? content,
+  /// 富内容（长文本、可滚动列表、可复制文本等）。
+  /// 与 [content] 二选一，同时传时优先使用本参数。
+  Widget? contentWidget,
   // null = 仅显示确定按钮（纯提示弹窗）
   String? cancelLabel = '取消',
   String confirmLabel = '确定',
@@ -389,9 +309,6 @@ Future<bool?> showConfirmDialog(
         context: context,
         animation: animation,
         theme: theme,
-        // 与日志删除频率弹窗同款高光发光卡（CapsuleGlowCard）：
-        // 普通毛玻璃卡在毛玻璃开关关闭时退化为纯黑不透明+大留白，观感差
-        useGlow: true,
         isCyber: isCyber,
         onBarrierTap: () => Navigator.of(context).pop(false),
         child: Padding(
@@ -414,16 +331,19 @@ Future<bool?> showConfirmDialog(
                 ),
               ),
               const SizedBox(height: 20),
-              Text(
-                content,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: theme.contentColor,
-                  fontSize: 14,
-                  height: 1.5,
-                  letterSpacing: 0.2,
+              if (contentWidget != null)
+                contentWidget
+              else
+                Text(
+                  content ?? '',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: theme.contentColor,
+                    fontSize: 14,
+                    height: 1.5,
+                    letterSpacing: 0.2,
+                  ),
                 ),
-              ),
               const SizedBox(height: 24),
               _buildDialogButtons(
                 theme: theme,
@@ -452,6 +372,7 @@ Future<String?> showInputDialog(
   String confirmLabel = '确定',
   TextInputType? keyboardType,
   bool obscureText = false,
+  bool autofocus = true,
   List<TextInputFormatter>? inputFormatters,
 }) {
   final themeState = ProviderScope.containerOf(context).read(themeProvider);
@@ -477,6 +398,7 @@ Future<String?> showInputDialog(
         context: context,
         animation: animation,
         theme: theme,
+        isCyber: isCyber,
         onBarrierTap: () => Navigator.of(context).pop(),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
@@ -516,7 +438,7 @@ Future<String?> showInputDialog(
                 keyboardType: keyboardType,
                 obscureText: obscureText,
                 inputFormatters: inputFormatters,
-                autofocus: true,
+                autofocus: autofocus,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.inputText, fontSize: 15),
                 decoration: InputDecoration(
@@ -599,7 +521,6 @@ Future<int?> showFrequencyDialog(
         context: context,
         animation: animation,
         theme: theme,
-        useGlow: true,
         isCyber: isCyber,
         onBarrierTap: () => Navigator.of(context).pop(),
         child: _FrequencyDialogContent(

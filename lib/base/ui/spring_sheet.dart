@@ -238,14 +238,22 @@ class _SpringSheetRoute<T> extends PopupRoute<T> {
     }
 
     // 弹层内列表统一用 Clamping 物理：列表滚到边界后继续拖动时不要内部回弹，
-    // 越界量交给弹层做橡皮筋（上拉弹层上移 / 下拉跟手关闭），与 demo 手感一致
-    final Widget content = ScrollConfiguration(
-      behavior: const _SheetScrollBehavior(),
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: _SpringSheetScope(
-          trailingDelta: _trailingDelta,
-          child: builder(context),
+    // 越界量交给弹层做橡皮筋（上拉弹层上移 / 下拉跟手关闭），与 demo 手感一致。
+    //
+    // Material(transparency) 必需：弹层挂在 Overlay 里、脱离页面 Material 祖先，
+    // 未包裹时 Text 会继承 WidgetsApp 的 fallback DefaultTextStyle
+    // （红字 + 黄色双下划线），release 包同样出现。统一在此包一层，
+    // 所有 showSpringSheet 弹层无需各自处理。
+    final Widget content = Material(
+      type: MaterialType.transparency,
+      child: ScrollConfiguration(
+        behavior: const _SheetScrollBehavior(),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _handleScrollNotification,
+          child: _SpringSheetScope(
+            trailingDelta: _trailingDelta,
+            child: builder(context),
+          ),
         ),
       ),
     );

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/multi_account_userinfo_viewmodel.dart';
@@ -55,41 +54,12 @@ class _ChangeAccountPageState extends ConsumerState<SortAccountPage> {
             title: "保存",
             onTap: () {
               getIt<MultiAccountUserInfoViewModel>().resetTokenBeans(list);
-              final bool isCyber =
-                  ref.read(themeProvider).themeMode == modeCyber;
-              if (isCyber) {
-                showConfirmDialog(
-                  context,
-                  title: '保存成功',
-                  content: '重启APP后,新的顺序开始生效',
-                  confirmLabel: '知道了',
-                  danger: false,
-                ).then((confirmed) {
-                  // 原代码仅关闭弹窗，无额外操作
-                });
-                return;
-              }
-              showCupertinoDialog(
-                useRootNavigator: false,
-                context: context,
-                builder:
-                    (context) => CupertinoAlertDialog(
-                      title: const Text("保存成功"),
-                      content: const Text("重启APP后,新的顺序开始生效"),
-                      actions: [
-                        CupertinoDialogAction(
-                          child: Text(
-                            "知道了",
-                            style: TextStyle(
-                              color: ref.watch(themeProvider).primaryColor,
-                            ),
-                          ),
-                          onPressed: () async {
-                            Navigator.of(context).pop();
-                          },
-                        ),
-                      ],
-                    ),
+              showConfirmDialog(
+                context,
+                title: '保存成功',
+                content: '重启APP后,新的顺序开始生效',
+                cancelLabel: null,
+                confirmLabel: '知道了',
               );
             },
           ),

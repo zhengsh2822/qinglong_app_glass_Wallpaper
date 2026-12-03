@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
@@ -13,7 +12,7 @@ import 'package:qinglong_app/base/cupertino_sheet.dart';
 import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/base/theme.dart';
-import 'package:qinglong_app/base/ui/keyboard_inset.dart';
+import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/liquid_glass_shapes.dart';
 import 'package:qinglong_app/base/ui/slidable_close_notifier.dart';
 import 'package:qinglong_app/main.dart';
@@ -31,7 +30,6 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 
 import '../../base/multi_account_userinfo_viewmodel.dart';
 import '../../base/userinfo_viewmodel.dart';
-import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -142,95 +140,34 @@ class HomePageState extends ConsumerState<HomePage> {
       }
 
       "获取版本号失败，请手动配置".toast();
-      TextEditingController controller = TextEditingController(text: "");
-      showCupertinoDialog(
-        useRootNavigator: false,
-        context: context,
-        builder:
-            (context1) => KeyboardAvoidingView(child: CupertinoAlertDialog(
-              title: const Text("请输入版本号:"),
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: TextField(
-                      contextMenuBuilder: copyableEditableTextMenu,
-                      textAlign: TextAlign.center,
-                      controller: controller,
-                      autofocus: false,
-                      decoration: InputDecoration(
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(
-                            color:
-                                ref
-                                    .watch(themeProvider)
-                                    .themeColor
-                                    .title2Color(),
-                            width: 1,
-                          ),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(
-                            color:
-                                ref
-                                    .watch(themeProvider)
-                                    .themeColor
-                                    .title2Color(),
-                            width: 1,
-                          ),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                CupertinoDialogAction(
-                  child: const Text(
-                    "取消",
-                    style: TextStyle(color: Color(0xff999999)),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context1).pop();
-                    "已默认为2.10.13版本".toast();
-                    updateVersionHistory(
-                      VersionHistoryBean(host: host, version: "2.10.13"),
-                    );
-                    SingleAccountPageState.of(context)?.registerSystemBean(
-                      bean.bean?.version ?? "2.10.13",
-                      false,
-                    );
-                    updateSystemBean();
-                  },
-                ),
-                CupertinoDialogAction(
-                  child: Text(
-                    "确定",
-                    style: TextStyle(
-                      color: ref.watch(themeProvider).primaryColor,
-                    ),
-                  ),
-                  onPressed: () async {
-                    Navigator.of(context1).pop();
-                    updateVersionHistory(
-                      VersionHistoryBean(
-                        host: host,
-                        version: controller.text.trim(),
-                      ),
-                    );
-                    SingleAccountPageState.of(
-                      context,
-                    )?.registerSystemBean(controller.text.trim(), false);
-                    updateSystemBean();
-                  },
-                ),
-              ],
-            )),
+      // 取消 = 使用默认版本 2.10.13（与原弹窗行为一致）
+      final String? input = await showInputDialog(
+        context,
+        title: "请输入版本号:",
+        hintText: "请输入版本号",
+        autofocus: false,
       );
+      if (!context.mounted) return;
+      if (input == null) {
+        "已默认为2.10.13版本".toast();
+        updateVersionHistory(
+          VersionHistoryBean(host: host, version: "2.10.13"),
+        );
+        SingleAccountPageState.of(context)?.registerSystemBean(
+          bean.bean?.version ?? "2.10.13",
+          false,
+        );
+        updateSystemBean();
+        return;
+      }
+      updateVersionHistory(
+        VersionHistoryBean(host: host, version: input.trim()),
+      );
+      SingleAccountPageState.of(context)?.registerSystemBean(
+        input.trim(),
+        false,
+      );
+      updateSystemBean();
     } else {
       SingleAccountPageState.of(
         context,
@@ -661,61 +598,17 @@ class HomePageState extends ConsumerState<HomePage> {
     });
   }
 
-  void twoFact(LoginHelper helper) {
-    String twoFact = "";
-    showCupertinoDialog(
-      useRootNavigator: false,
-      context: context,
-      builder:
-          (_) => KeyboardAvoidingView(child: CupertinoAlertDialog(
-            title: const Text("两步验证"),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Material(
-                  color: Colors.transparent,
-                  child: TextField(
-                    contextMenuBuilder: copyableEditableTextMenu,
-                    onChanged: (value) {
-                      twoFact = value;
-                    },
-                    maxLines: 1,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      contentPadding: EdgeInsets.fromLTRB(0, 5, 0, 5),
-                      hintText: "请输入code",
-                    ),
-                    autofocus: true,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              CupertinoDialogAction(
-                child: const Text(
-                  "取消",
-                  style: TextStyle(color: Color(0xff999999)),
-                ),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                },
-              ),
-              CupertinoDialogAction(
-                child: Text(
-                  "确定",
-                  style: TextStyle(
-                    color: ref.watch(themeProvider).primaryColor,
-                  ),
-                ),
-                onPressed: () async {
-                  Navigator.of(context).pop(true);
-                  var response = await helper.loginTwice(context, twoFact);
-                  dealLoginResponse(helper, response);
-                },
-              ),
-            ],
-          )),
-    ).then((value) {});
+  Future<void> twoFact(LoginHelper helper) async {
+    final String? code = await showInputDialog(
+      context,
+      title: "两步验证",
+      hintText: "请输入code",
+      keyboardType: TextInputType.number,
+    );
+    if (code == null || !mounted) return;
+    final int response = await helper.loginTwice(context, code);
+    if (!mounted) return;
+    dealLoginResponse(helper, response);
   }
 
   void dealLoginResponse(LoginHelper hepler, int response) {

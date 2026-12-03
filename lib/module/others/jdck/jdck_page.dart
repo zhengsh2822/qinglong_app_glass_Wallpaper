@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
+import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
@@ -633,32 +634,17 @@ class _JdckPageState extends ConsumerState<JdckPage> {
     }
   }
 
-  // ==================== Apple UI 模糊弹窗 ====================
+  // ==================== 统一高光弹窗 ====================
 
-  /// 显示Apple UI风格模糊弹窗（非赛博模式）
+  /// 显示项目统一的高光内发光弹窗（与 showConfirmDialog 同款卡片与动效）
+  ///
+  /// 与通用弹窗的唯一差异：全屏遮罩用 BackdropFilter 实现，
+  /// 因为京东助手页面内有 WebView，Flutter barrier 对原生视图无效。
   Future<T?> _showBlurDialog<T>({
     required Widget Function(BuildContext) builder,
     bool barrierDismissible = true,
   }) {
     final isCyber = ref.read(themeProvider).themeMode == modeCyber;
-    final isDark = ref.read(themeProvider).themeMode == modeDark;
-
-    // 弹窗卡片采用 frosted glass 效果（半透明 + 高斯模糊）
-    // - 赛博模式：黑色 0.5 半透明 + 青色边框 + 青色阴影
-    // - 暗黑主题：深色 0.5 半透明
-    // - 白色主题：白色 0.5 半透明
-    final Color cardBg;
-    final Color borderColor;
-    if (isCyber) {
-      cardBg = const Color(0x80000000);
-      borderColor = CyberColors.cyan.withValues(alpha: 0.3);
-    } else if (isDark) {
-      cardBg = const Color(0x801C1C1E);
-      borderColor = const Color(0x33FFFFFF);
-    } else {
-      cardBg = const Color(0x80FFFFFF);
-      borderColor = const Color(0x1A000000);
-    }
 
     return showGeneralDialog<T>(
       context: context,
@@ -668,7 +654,7 @@ class _JdckPageState extends ConsumerState<JdckPage> {
       // barrierColor 设为透明，遮罩改由 pageBuilder 内的 Stack 全屏 BackdropFilter 实现
       // 这样可以同时覆盖 WebView 等原生视图（Flutter barrier 对原生层无效）
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 250),
+      transitionDuration: const Duration(milliseconds: 400),
       // 过渡动画在 pageBuilder 内用 AnimatedBuilder 实现，让 BackdropFilter 的 sigma
       // 跟随动画同步展开（BackdropFilter 不受 Opacity 影响，必须手动绑定 sigma）
       transitionBuilder:
@@ -686,10 +672,6 @@ class _JdckPageState extends ConsumerState<JdckPage> {
           builder: (context, _) {
             final t = curved.value;
             final maskBaseSigma = SpUtil.getDouble(
-              spCardBlurSigma,
-              defValue: 4,
-            );
-            final cardBaseSigma = SpUtil.getDouble(
               spCardBlurSigma,
               defValue: 4,
             );
@@ -715,31 +697,20 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                     child: Opacity(
                       opacity: t,
                       child: Transform.scale(
-                        scale: 0.92 + 0.08 * t,
+                        scale: 0.94 + 0.06 * t,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            child: OptimizedFrostedGlass(
-                              sigma: cardBaseSigma * t,
-                              borderRadius: BorderRadius.circular(18),
-                              forceOpaqueSolid: true,
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  28,
-                                  28,
-                                  28,
-                                  24,
-                                ),
-                                decoration: ShapeDecoration(
-                                  shape: appCornerBorder(
-                                    radius: 18,
-                                    side: BorderSide(color: borderColor),
-                                  ),
-                                  color: cardBg,
-                                ),
-                                child: SingleChildScrollView(child: content),
+                            constraints: const BoxConstraints(maxWidth: 380),
+                            child: CapsuleGlowCard.continuous(
+                              isCyber: isCyber,
+                              padding: const EdgeInsets.fromLTRB(
+                                28,
+                                28,
+                                28,
+                                24,
                               ),
+                              child: SingleChildScrollView(child: content),
                             ),
                           ),
                         ),
