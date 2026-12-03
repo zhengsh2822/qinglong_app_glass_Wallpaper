@@ -49,6 +49,8 @@ dependencies:
     path: packages/liquid_glass_easy
   material_ui: ^1.12.0
   cupertino_ui: ^1.1.7
+  # 两步验证秘钥二维码渲染（纯 Dart，无 Material 依赖）
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

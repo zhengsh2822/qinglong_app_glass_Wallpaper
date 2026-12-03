@@ -18,6 +18,15 @@ class Url {
 
   static const updatePassword = "/api/user";
 
+  /// 两步验证：生成秘钥（GET）
+  static const twoFactorInit = "/api/user/two-factor/init";
+
+  /// 两步验证：启用（PUT，body {code}）
+  static const twoFactorActive = "/api/user/two-factor/active";
+
+  /// 两步验证：关闭（PUT）
+  static const twoFactorDeactivate = "/api/user/two-factor/deactivate";
+
   get logDel =>
       getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
           ? "/open/system/config"

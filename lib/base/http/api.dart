@@ -390,6 +390,33 @@ class Api {
     );
   }
 
+  /// 生成两步验证秘钥，返回 {secret, url} 的 JSON 字符串（url 为 otpauth 链接）
+  Future<HttpResponse<String>> twoFactorInit() async {
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      Url.twoFactorInit,
+      null,
+      // 秘钥一次性生成，禁用缓存
+      useCache: false,
+    );
+  }
+
+  /// 启用两步验证。面板返回 data 为布尔：验证码错误时 code 仍为 200，
+  /// 需判断 bean 是否为 "true"
+  Future<HttpResponse<String>> twoFactorActive(String code) async {
+    return await getIt<Http>(instanceName: index.toString()).put<String>(
+      Url.twoFactorActive,
+      {"code": code},
+    );
+  }
+
+  /// 关闭两步验证
+  Future<HttpResponse<String>> twoFactorDeactivate() async {
+    return await getIt<Http>(instanceName: index.toString()).put<String>(
+      Url.twoFactorDeactivate,
+      {},
+    );
+  }
+
   Future<HttpResponse<String>> inTimeLog(String cron) async {
     return await getIt<Http>(instanceName: index.toString()).get<String>(
       getIt<Url>(instanceName: index.toString()).intimeLog(cron),
