@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:qinglong_app/agent/agent_config.dart';
 import 'package:qinglong_app/agent/agent_protocol.dart';
+import 'package:qinglong_app/agent/agent_route_index.dart';
 import 'package:qinglong_app/agent/agent_tools.dart';
 
 /// 默认档：App 内置轻量 Agent。
@@ -34,6 +35,8 @@ class BuiltinAgentBackend implements AgentBackend {
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 90),
     ));
+    // 预热路由索引：首次 find_api 调用时无需等待资源加载
+    AgentRouteIndex.instance.ensureLoaded();
   }
 
   @override
@@ -54,6 +57,11 @@ class BuiltinAgentBackend implements AgentBackend {
 9. 日志只保留尾部。用户问「某次/某天/历史运行」「日志末尾」「积分汇总」时，直接调 read_log 并传 keyword（任务名）与 date（如 2026-11-13），不要只查 today_runs 就回答没有数据；需要浏览文件列表时才用 list_logs。
 ''';
 
+  /// Skill 路由手册规则：仅在 useSkill 开启、find_api 可用时追加。
+  static const String _routePrompt = '''
+10. 现有工具覆盖不到的需求（订阅、应用、依赖、配置、通知、系统设置、用户等），先调 find_api 检索路由表，再按返回的 method/path 调 open_api；path 不带 /open 前缀，禁止凭记忆猜 path。find_api 返回候选后选最贴切的一条，不要重复检索同样的词。
+''';
+
   static const String _summaryPrompt =
       '你是青龙面板助手。根据下面的工具结果，用中文简洁回答用户的问题。'
       '不要调用任何工具，不要复述原始 JSON，不要编造数据；'
@@ -69,12 +77,18 @@ class BuiltinAgentBackend implements AgentBackend {
 
     _history.add(<String, dynamic>{'role': 'user', 'content': text});
     _trimHistory();
-    final tools = AgentToolRegistry.available(
+    // Skill 路由手册：内置档同样生效（默认开）。
+    // 关闭时既移除 find_api 工具、也不注入对应提示词，退回纯工具描述模式。
+    final bool useSkill = config.useSkill ?? true;
+    final List<AgentTool> tools = AgentToolRegistry.available(
       config.scopes,
       disabled: disabledTools,
-    );
+    ).where((AgentTool t) => useSkill || t.name != 'find_api').toList();
     final messages = <Map<String, dynamic>>[
-      <String, dynamic>{'role': 'system', 'content': _systemPrompt},
+      <String, dynamic>{
+        'role': 'system',
+        'content': useSkill ? '$_systemPrompt$_routePrompt' : _systemPrompt,
+      },
       ..._history,
     ];
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:qinglong_app/agent/agent_capability.dart';
 import 'package:qinglong_app/agent/agent_protocol.dart';
+import 'package:qinglong_app/agent/agent_route_index.dart';
 import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/http/url.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
@@ -155,6 +156,19 @@ class AgentToolRegistry {
       readOnly: true,
     ),
     AgentTool(
+      name: 'find_api',
+      description: '检索青龙 OpenAPI 路由表（离线内置，146 条）。'
+          '现有工具覆盖不到的需求（订阅、应用、依赖、配置、通知、系统设置等），'
+          '先用它按关键词或模块查可用接口，再按返回的 method/path 调 open_api；'
+          '禁止凭记忆猜 path。',
+      parameters: _schema(<String, dynamic>{
+        'query': _stringProp,
+        'module': _stringProp,
+      }),
+      requiresConfirmation: false,
+      readOnly: true,
+    ),
+    AgentTool(
       name: 'open_api',
       description: '通用青龙 OpenAPI 请求，仅在现有工具覆盖不到时用'
           '（订阅、应用、依赖、配置、通知日志等）。path 如 crons/views、'
@@ -236,6 +250,13 @@ class QingLongToolExecutor {
     if (tool == null) return '未知工具：$name';
     if (!AgentCapabilityService.scopeAllows(name, scopes)) {
       return '当前应用未授权该操作所需的 scope，请在「AI 设置 → 应用授权 scopes」补充权限。';
+    }
+    // find_api 是纯本地路由检索：不依赖网络/账号，提前短路
+    if (name == 'find_api') {
+      return AgentRouteIndex.instance.search(
+        args['query']?.toString() ?? '',
+        module: args['module']?.toString(),
+      );
     }
 
     try {
@@ -362,6 +383,11 @@ class QingLongToolExecutor {
           path = path.replaceFirst(RegExp(r'^/+'), '');
           if (path.startsWith('open/')) path = path.substring(5);
           if (path.isEmpty) return 'path 不能为空';
+          // 只允许字母数字/下划线/短横线/冒号路径，杜绝 ../ 与外部地址注入
+          if (!RegExp(r'^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-:]+)*$')
+              .hasMatch(path)) {
+            return 'path 含非法字符：$path';
+          }
           final root = path.split('/').first;
           const allowed = <String>{
             'crons',
@@ -374,10 +400,26 @@ class QingLongToolExecutor {
             'system',
             'dashboard',
             'logs',
-            'users',
+            'user',
             'auth',
+            'health',
           };
           if (!allowed.contains(root)) return 'path 不在白名单：$root';
+          // 高危/不可逆接口不开放给 AI（会锁死面板或可执行任意命令）
+          const deniedPrefixes = <String>[
+            'system/auth/reset',
+            'system/command-run',
+            'system/data/import',
+            'system/data/export',
+            'system/config/global-ssh-key',
+            'user/init',
+            'user/two-factor/deactivate',
+          ];
+          for (final String p in deniedPrefixes) {
+            if (path == p || path.startsWith('$p/')) {
+              return '该接口不允许 AI 调用：$path（请到面板手动操作）';
+            }
+          }
           final query = <String, String?>{};
           final rawQuery = args['query'];
           if (rawQuery is Map) {

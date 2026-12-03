@@ -82,6 +82,8 @@ class AgentCapabilityService {
   static bool scopeAllows(String toolName, Set<String> scopes) {
     // open_api 跨资源，具体权限由青龙侧应用 token 决定，不在这里卡单一 scope。
     if (toolName == 'open_api') return true;
+    // find_api 只是本地路由检索，不访问面板数据，任何 scope 都允许。
+    if (toolName == 'find_api') return true;
     final required = toolScopes[toolName];
     if (required == null) return false;
     if (scopes.contains(required)) return true;

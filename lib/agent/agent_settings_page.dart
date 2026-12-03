@@ -547,8 +547,8 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                         style: TextStyle(color: titleColor, fontSize: 14),
                       ),
                       subtitle: Text(
-                        '服务端注入 openapi.md 路由表，AI 按表选 path，不靠猜、省 token。'
-                        '关闭后退回纯工具描述模式。',
+                        '内置档检索离线路由表（146 条）后再调 open_api，不靠猜、少报错；'
+                        '远程档由 Core 注入 openapi.md。关闭后退回纯工具描述模式。',
                         style: TextStyle(color: descColor, fontSize: 11),
                       ),
                     ),

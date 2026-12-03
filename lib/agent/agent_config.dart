@@ -24,8 +24,10 @@ class AgentConfig {
   final String remoteToken;
   final Set<String> scopes;
 
-  /// 是否启用 Skill 路由手册（服务端注入官方 openapi.md 路由表）。
-  /// null = 跟随服务端默认（开）；true/false = 请求级强制覆盖。
+  /// 是否启用 Skill 路由手册。
+  /// - 内置档：控制 find_api 工具与路由检索提示词（离线路由表）。
+  /// - 远程档：作为请求参数发给服务端，由 Core 注入 openapi.md。
+  /// null = 跟随默认（开）；true/false = 强制覆盖。
   final bool? useSkill;
 
   /// 模型 API 协议三选一：openai_chat（默认）/ anthropic / openai_responses。

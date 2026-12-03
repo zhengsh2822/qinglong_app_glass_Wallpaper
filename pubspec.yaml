@@ -62,6 +62,7 @@ flutter:
   assets:
     - assets/scan.json
     - assets/images/
+    - assets/agent/
     - assets/codemirror.html
 
   fonts:
