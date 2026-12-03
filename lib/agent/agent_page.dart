@@ -20,7 +20,6 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
-import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -225,10 +224,9 @@ class _AgentPageState extends ConsumerState<AgentPage>
     } else if (!rising &&
         !_takeover &&
         !_collapseSpringUsed &&
-        _lastKeyboard > 0.5 &&
-        bottom <= _lastKeyboard * 0.6) {
+        _lastKeyboard > 0.5) {
       // 收起中：一次性接管（目标 = 静止位，静态无滞后）。
-      // 只有 inset 明显下降才接管：输入法弹出时的轻微回落不触发。
+      // 第一次下降就接管（与 IME 末速接力，避免接管过晚导致的慢放感）。
       _collapseSpringUsed = true;
       _startCollapseTakeover(from: _lastKeyboard + 8, velocity: _velocity);
     }
@@ -665,14 +663,11 @@ class _AgentPageState extends ConsumerState<AgentPage>
                   children: <Widget>[
                     // 消息列表：底部让位 = 输入框悬浮位 + 框高（最新消息不被盖住；
                     // 滚动时内容从半透明输入框底下穿过）。
-                    // 空态例外：固定让位（不随键盘）——空态是居中定位，若让位随
-                    // 键盘变化，居中内容会整体下坠与输入框重叠（用户实测难看）
+                    // 空态也必须随键盘让位：否则首次对话键盘弹起后，居中的提示
+                    // 文案正好落在输入框后面，半透明底会透出文字（看着乱）。
                     Positioned.fill(
                       child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom:
-                              _entries.isEmpty ? navBottom + 58 : listPadding,
-                        ),
+                        padding: EdgeInsets.only(bottom: listPadding),
                         child:
                             _entries.isEmpty
                                 ? (_restoring
@@ -954,39 +949,39 @@ class _AgentPageState extends ConsumerState<AgentPage>
     // 必须显式关闭 enabled/focused 等各状态 border —— 全局 InputDecorationTheme
     // 的 focusedBorder 会在聚焦时再画一个内层胶囊（"套着两层 UI"的来源）。
     //
-    // 不再走 GlassContainer：它跟随 spBlurEffect 开关，该开关在本版本没有
-    // UI，历史数据残留 false 时会退化成「透明纯色底」→ 输入框看起来全透明。
-    // 这里固定走 OptimizedFrostedGlass（项目统一毛玻璃）：强模糊 + 半透明
-    // 底色，保留磨砂通透感的同时把背后文字糊成色块、不可辨认。
+    // 不再走 GlassContainer（跟随无 UI 的 spBlurEffect 开关，残留 false 时
+    // 会退化成透明纯色底）。对话页背景本身已是模糊壁纸（GlassPageBackground），
+    // 输入框再叠一层 BackdropFilter 属于重复模糊、还多一次离屏渲染；这里按
+    // 用户要求只铺半透明底色 + 描边，零模糊开销，背后文字被压暗到不可辨认。
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color frostTint =
+    final Color panelColor =
         isDark
-            ? Colors.black.withValues(alpha: 0.45)
-            : Colors.white.withValues(alpha: 0.55);
+            ? Colors.black.withValues(alpha: 0.72)
+            : Colors.white.withValues(alpha: 0.78);
     final BorderRadius radius = BorderRadius.circular(24);
-    return OptimizedFrostedGlass(
-      sigma: 18,
-      borderRadius: radius,
-      tintColor: frostTint,
-      child: Container(
-        // 描边 + 顶部高光：与 GlassCard 一致的玻璃边缘观感
-        decoration: ShapeDecoration(
-          shape: appCornerBorder(
-            borderRadius: radius,
-            side: BorderSide(color: accent.withValues(alpha: 0.20)),
-          ),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Colors.white.withValues(alpha: isDark ? 0.06 : 0.18),
-              Colors.white.withValues(alpha: 0.0),
-            ],
-            stops: const <double>[0.0, 0.15],
-          ),
+    return Container(
+      decoration: ShapeDecoration(
+        color: panelColor,
+        shape: appCornerBorder(
+          borderRadius: radius,
+          side: BorderSide(color: accent.withValues(alpha: 0.20)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Row(
+      ),
+      // 顶部高光（纯绘制、无模糊）：玻璃边缘的轻微反光
+      foregroundDecoration: ShapeDecoration(
+        shape: appCornerBorder(borderRadius: radius),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Colors.white.withValues(alpha: isDark ? 0.05 : 0.15),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+          stops: const <double>[0.0, 0.18],
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
           children: <Widget>[
             Expanded(
               child: TextField(
@@ -1029,7 +1024,6 @@ class _AgentPageState extends ConsumerState<AgentPage>
             ),
           ],
         ),
-      ),
     );
   }
 }
