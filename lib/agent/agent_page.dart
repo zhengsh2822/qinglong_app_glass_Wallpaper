@@ -940,14 +940,19 @@ class _AgentPageState extends ConsumerState<AgentPage>
     // 必须显式关闭 enabled/focused 等各状态 border —— 全局 InputDecorationTheme
     // 的 focusedBorder 会在聚焦时再画一个内层胶囊（"套着两层 UI"的来源）。
     //
-    // 模糊跟随「毛玻璃效果」开关（GlassContainer）：开启 = 透明底 + BackdropFilter；
+    // 模糊跟随「毛玻璃效果」开关（GlassContainer）：开启 = 半透明底 + BackdropFilter；
     // 关闭 = 纯色底、零模糊开销。此处是普通毛玻璃，不涉及液态玻璃组件。
+    //
+    // 输入框悬浮在空态/会话之上：首次对话键盘弹起后框体会压到空态文案，
+    // 原来的 0.08 淡底 + sigma 10 模糊挡不住背后文字（透出来读不清）。
+    // 改为「主题底色半透明玻璃 + 强模糊」：保持磨砂通透感，背后文字被
+    // 糊成色块不可辨认；不要调回低透明度/低模糊。
     final Color solidBg = _composerSolidBackground();
     return GlassContainer(
       borderRadius: 24,
-      backgroundColor: descColor.withValues(alpha: 0.08),
+      backgroundColor: solidBg.withValues(alpha: 0.62),
       solidBackgroundColor: solidBg,
-      maxBlurSigma: 10,
+      maxBlurSigma: kDefaultBlurSigma,
       border: Border.all(color: accent.withValues(alpha: 0.20)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
