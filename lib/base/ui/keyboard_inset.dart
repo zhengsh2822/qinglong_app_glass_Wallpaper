@@ -51,13 +51,13 @@ class _KeyboardAvoidingViewState extends State<KeyboardAvoidingView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sync();
+    // 依赖就绪后取一次初始值（键盘已弹起时新建的弹层/页面直接带上避让）。
+    // 此处元素紧接着就会 build，直接赋值即可，不能调 setState（build 期间调用会断言）。
+    _inset = keyboardInsetOf(context);
   }
 
   @override
-  void didChangeMetrics() => _sync();
-
-  void _sync() {
+  void didChangeMetrics() {
     if (!mounted) return;
     final double next = keyboardInsetOf(context);
     if ((next - _inset).abs() < 0.01) return;
@@ -72,10 +72,13 @@ class _KeyboardAvoidingViewState extends State<KeyboardAvoidingView>
 
   @override
   Widget build(BuildContext context) {
-    final double bottom = _inset + widget.extraBottom;
-    if (bottom <= 0) return widget.child;
+    // 必须始终返回同一层结构（Padding 不能时有时无）：键盘高度 0 → 非 0 时若
+    // 从「直接返回 child」切到「Padding(child)」，框架会 deactivate 原 child 元素
+    // 并重新 inflate，整棵子树重建 → 输入框 EditableTextState 被销毁、焦点丢失，
+    // 表现为「键盘弹起后秒退」。始终包一层 Padding 后，键盘动画期间只有 Padding
+    // 自己的 padding 变化，child 是同一个 widget 实例，子树完全不动。
     return Padding(
-      padding: EdgeInsets.only(bottom: bottom),
+      padding: EdgeInsets.only(bottom: _inset + widget.extraBottom),
       child: widget.child,
     );
   }
