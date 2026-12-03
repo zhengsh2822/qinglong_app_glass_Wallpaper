@@ -17,10 +17,10 @@ import 'package:qinglong_app/base/routes.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
-import 'package:qinglong_app/base/ui/blur_effect.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
+import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -211,13 +211,24 @@ class _AgentPageState extends ConsumerState<AgentPage>
     _lastInsetAt = now;
 
     final bool rising = bottom > _lastKeyboard;
-    if (rising) {
+    // 真正弹起才复位接管状态：收起尾段输入法常有小幅上抖（几十像素），
+    // 若当作弹起，随后的回落会再触发一次收起弹簧 →「回弹完又弹一次」。
+    final bool reopening = rising && bottom > 120;
+    if (reopening) {
       // 弹起：退出接管态，1:1 跟随（下次收起重新接管）
       _takeover = false;
       _takeCtrl.stop();
       _collapseSpringUsed = false;
-    } else if (!_takeover && !_collapseSpringUsed && _lastKeyboard > 0.5) {
-      // 收起中：一次性接管（目标 = 静止位，静态无滞后）
+    } else if (!rising && _takeover && bottom <= 0.5 && !_takeCtrl.isAnimating) {
+      // 键盘已收干净：释放接管态（弹簧已落底，位置不变）
+      _takeover = false;
+    } else if (!rising &&
+        !_takeover &&
+        !_collapseSpringUsed &&
+        _lastKeyboard > 0.5 &&
+        bottom <= _lastKeyboard * 0.6) {
+      // 收起中：一次性接管（目标 = 静止位，静态无滞后）。
+      // 只有 inset 明显下降才接管：输入法弹出时的轻微回落不触发。
       _collapseSpringUsed = true;
       _startCollapseTakeover(from: _lastKeyboard + 8, velocity: _velocity);
     }
@@ -245,6 +256,9 @@ class _AgentPageState extends ConsumerState<AgentPage>
         )
         .whenComplete(() {
           if (!mounted) return;
+          // IME 尚未收干净时保持接管：否则 build 会按残余 inset 把输入框
+          // 重新顶回键盘上沿，表现为「回弹完成后过一会又弹一次」。
+          if (keyboardInsetOf(context) > 0.5) return;
           setState(() => _takeover = false);
         });
   }
@@ -940,21 +954,37 @@ class _AgentPageState extends ConsumerState<AgentPage>
     // 必须显式关闭 enabled/focused 等各状态 border —— 全局 InputDecorationTheme
     // 的 focusedBorder 会在聚焦时再画一个内层胶囊（"套着两层 UI"的来源）。
     //
-    // 模糊跟随「毛玻璃效果」开关（GlassContainer）：开启 = 半透明底 + BackdropFilter；
-    // 关闭 = 纯色底、零模糊开销。此处是普通毛玻璃，不涉及液态玻璃组件。
-    //
-    // 输入框悬浮在空态/会话之上：首次对话键盘弹起后框体会压到空态文案，
-    // 原来的 0.08 淡底 + sigma 10 模糊挡不住背后文字（透出来读不清）。
-    // 改为「主题底色半透明玻璃 + 强模糊」：保持磨砂通透感，背后文字被
-    // 糊成色块不可辨认；不要调回低透明度/低模糊。
-    final Color solidBg = _composerSolidBackground();
-    return GlassContainer(
-      borderRadius: 24,
-      backgroundColor: solidBg.withValues(alpha: 0.62),
-      solidBackgroundColor: solidBg,
-      maxBlurSigma: kDefaultBlurSigma,
-      border: Border.all(color: accent.withValues(alpha: 0.20)),
-      child: Padding(
+    // 不再走 GlassContainer：它跟随 spBlurEffect 开关，该开关在本版本没有
+    // UI，历史数据残留 false 时会退化成「透明纯色底」→ 输入框看起来全透明。
+    // 这里固定走 OptimizedFrostedGlass（项目统一毛玻璃）：强模糊 + 半透明
+    // 底色，保留磨砂通透感的同时把背后文字糊成色块、不可辨认。
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color frostTint =
+        isDark
+            ? Colors.black.withValues(alpha: 0.45)
+            : Colors.white.withValues(alpha: 0.55);
+    final BorderRadius radius = BorderRadius.circular(24);
+    return OptimizedFrostedGlass(
+      sigma: 18,
+      borderRadius: radius,
+      tintColor: frostTint,
+      child: Container(
+        // 描边 + 顶部高光：与 GlassCard 一致的玻璃边缘观感
+        decoration: ShapeDecoration(
+          shape: appCornerBorder(
+            borderRadius: radius,
+            side: BorderSide(color: accent.withValues(alpha: 0.20)),
+          ),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Colors.white.withValues(alpha: isDark ? 0.06 : 0.18),
+              Colors.white.withValues(alpha: 0.0),
+            ],
+            stops: const <double>[0.0, 0.15],
+          ),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: Row(
           children: <Widget>[
@@ -1001,13 +1031,5 @@ class _AgentPageState extends ConsumerState<AgentPage>
         ),
       ),
     );
-  }
-
-  /// 毛玻璃关闭时的输入框纯色底：优先取页面背景；
-  /// 页面背景透明（赛博模式）时回退到主题次背景色，避免"关模糊后完全透明"。
-  Color _composerSolidBackground() {
-    final Color scaffold = Theme.of(context).scaffoldBackgroundColor;
-    if (scaffold.a >= 0.99) return scaffold;
-    return ref.read(themeProvider).themeColor.bg2Color();
   }
 }
