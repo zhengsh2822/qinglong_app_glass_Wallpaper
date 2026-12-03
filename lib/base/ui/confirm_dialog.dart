@@ -8,6 +8,7 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/blur_effect.dart';
 import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
@@ -223,7 +224,7 @@ Widget _buildDialogPage({
                   ),
                 ),
               ),
-              Center(
+              KeyboardAvoidingView(child: Center(
                 child: Opacity(
                   opacity: t,
                   child: Transform.scale(
@@ -241,7 +242,7 @@ Widget _buildDialogPage({
                     ),
                   ),
                 ),
-              ),
+              )),
             ],
           ),
         );
@@ -273,7 +274,7 @@ Widget _buildDialogPage({
                 ),
               ),
             ),
-            Center(
+            KeyboardAvoidingView(child: Center(
               child: Opacity(
                 opacity: t,
                 child: Transform.scale(
@@ -302,7 +303,7 @@ Widget _buildDialogPage({
                   ),
                 ),
               ),
-            ),
+            )),
           ],
         ),
       );

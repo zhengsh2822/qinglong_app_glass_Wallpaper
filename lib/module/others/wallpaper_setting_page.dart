@@ -7,6 +7,7 @@ import 'package:qinglong_app/base/services/wallpaper_service.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
@@ -42,7 +43,7 @@ class _WallpaperSettingPageState extends ConsumerState<WallpaperSettingPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: const QlAppBar(title: '壁纸设置'),
-      body: AnimatedBuilder(
+      body: KeyboardAvoidingView(child: AnimatedBuilder(
         animation: WallpaperService.instance,
         builder: (context, _) {
           final cfg = WallpaperService.instance.config;
@@ -70,7 +71,7 @@ class _WallpaperSettingPageState extends ConsumerState<WallpaperSettingPage> {
             ],
           );
         },
-      ),
+      )),
     );
   }
 

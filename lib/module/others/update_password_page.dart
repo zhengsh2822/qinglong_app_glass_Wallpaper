@@ -10,6 +10,7 @@ import 'package:qinglong_app/base/ui/button.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/module/login/user_bean.dart';
 import 'package:qinglong_app/module/others/two_factor_sheet.dart';
@@ -54,7 +55,7 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage>
         ],
         title: "修改用户名密码",
       ),
-      body: SingleChildScrollView(
+      body: KeyboardAvoidingView(child: SingleChildScrollView(
         primary: true,
         child: Column(
           children: [
@@ -107,7 +108,7 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage>
             _buildTwoFactorCard(),
           ],
         ),
-      ),
+      )),
     );
     return isCyber ? CyberBackground(child: scaffold) : scaffold;
   }

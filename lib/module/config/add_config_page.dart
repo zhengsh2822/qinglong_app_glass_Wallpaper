@@ -13,6 +13,7 @@ import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/module/others/scripts/script_download_page.dart';
 import 'package:qinglong_app/module/subscribe/add_subscribe_page.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -64,7 +65,7 @@ class _AddConfigPageState extends ConsumerState<AddConfigPage> {
         ],
         title: "新增配置文件",
       ),
-      body: SingleChildScrollView(
+      body: KeyboardAvoidingView(child: SingleChildScrollView(
         primary: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -132,7 +133,7 @@ class _AddConfigPageState extends ConsumerState<AddConfigPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

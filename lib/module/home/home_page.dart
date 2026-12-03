@@ -13,6 +13,7 @@ import 'package:qinglong_app/base/cupertino_sheet.dart';
 import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/liquid_glass_shapes.dart';
 import 'package:qinglong_app/base/ui/slidable_close_notifier.dart';
 import 'package:qinglong_app/main.dart';
@@ -146,7 +147,7 @@ class HomePageState extends ConsumerState<HomePage> {
         useRootNavigator: false,
         context: context,
         builder:
-            (context1) => CupertinoAlertDialog(
+            (context1) => KeyboardAvoidingView(child: CupertinoAlertDialog(
               title: const Text("请输入版本号:"),
               content: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,7 +229,7 @@ class HomePageState extends ConsumerState<HomePage> {
                   },
                 ),
               ],
-            ),
+            )),
       );
     } else {
       SingleAccountPageState.of(
@@ -666,7 +667,7 @@ class HomePageState extends ConsumerState<HomePage> {
       useRootNavigator: false,
       context: context,
       builder:
-          (_) => CupertinoAlertDialog(
+          (_) => KeyboardAvoidingView(child: CupertinoAlertDialog(
             title: const Text("两步验证"),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -713,7 +714,7 @@ class HomePageState extends ConsumerState<HomePage> {
                 },
               ),
             ],
-          ),
+          )),
     ).then((value) {});
   }
 

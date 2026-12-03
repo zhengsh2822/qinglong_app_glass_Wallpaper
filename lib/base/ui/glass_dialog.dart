@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/sp_const.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 
@@ -69,28 +70,31 @@ class GlassAlertDialog extends StatelessWidget {
       children.add(const SizedBox(height: 20));
     }
 
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 40),
-        constraints: const BoxConstraints(maxWidth: 270),
-        child: OptimizedFrostedGlass(
-          sigma: effectiveSigma,
-          borderRadius: BorderRadius.circular(14),
-          forceOpaqueSolid: true,
-          child: Container(
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: CyberColors.borderGlow, width: 0.5),
-              ),
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
+    // 弹窗内带输入框时，键盘弹起需要整体上移（MediaQuery.viewInsets 已全局归零）
+    return KeyboardAvoidingView(
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 40),
+          constraints: const BoxConstraints(maxWidth: 270),
+          child: OptimizedFrostedGlass(
+            sigma: effectiveSigma,
+            borderRadius: BorderRadius.circular(14),
+            forceOpaqueSolid: true,
+            child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: CyberColors.borderGlow, width: 0.5),
+                ),
+                child: IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
                 ),
               ),
-            ),
+          ),
         ),
       ),
     );

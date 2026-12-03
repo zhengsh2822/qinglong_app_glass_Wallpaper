@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 
 /// 轻量浮动提示：不拦截点击、自动消失、可手动关闭。
 ///
@@ -46,13 +47,13 @@ class AgentToast {
 
     final entry = OverlayEntry(
       builder: (ctx) {
-        final bottom = MediaQuery.of(ctx).viewInsets.bottom;
         return Positioned(
           left: 24,
           right: 24,
-          // 浮在输入区上方，不贴底、不遮挡输入框
-          bottom: bottom + 84,
-          child: IgnorePointer(
+          // 浮在输入区上方，不贴底、不遮挡输入框；键盘弹起时由
+          // KeyboardAvoidingView 整体上移（MediaQuery.viewInsets 已被归零）
+          bottom: 84,
+          child: KeyboardAvoidingView(child: IgnorePointer(
             // 关键：完全不拦截点击，输入框/按钮照常可点
             child: FadeTransition(
               opacity: CurvedAnimation(parent: controller, curve: Curves.easeOut),
@@ -93,7 +94,7 @@ class AgentToast {
                 ),
               ),
             ),
-          ),
+          )),
         );
       },
     );

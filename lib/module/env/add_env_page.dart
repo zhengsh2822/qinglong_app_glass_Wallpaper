@@ -6,6 +6,7 @@ import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/selection_follow_text_field.dart';
 import 'package:qinglong_app/module/env/env_bean.dart';
@@ -73,7 +74,7 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
         ],
         title: envBean.name == null ? "新增环境变量" : "编辑环境变量",
       ),
-      body: SingleChildScrollView(
+      body: KeyboardAvoidingView(child: SingleChildScrollView(
         child: SizedBox(
           height: MediaQuery.of(context).size.height - kToolbarHeight,
           child: Column(
@@ -170,7 +171,7 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

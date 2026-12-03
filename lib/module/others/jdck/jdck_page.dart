@@ -14,6 +14,7 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/utils.dart';
@@ -710,7 +711,7 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                     ),
                   ),
                   // 弹窗卡片 — scale + fade + BackdropFilter 同步展开
-                  Center(
+                  KeyboardAvoidingView(child: Center(
                     child: Opacity(
                       opacity: t,
                       child: Transform.scale(
@@ -744,7 +745,7 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                         ),
                       ),
                     ),
-                  ),
+                  )),
                 ],
               ),
             );

@@ -10,6 +10,7 @@ import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
@@ -221,7 +222,7 @@ class ClientIpPageState extends ConsumerState<ClientIpPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: QlAppBar(title: 'IP 设置', canBack: true),
-      body: GlassPageBackground(child: body),
+      body: KeyboardAvoidingView(child: GlassPageBackground(child: body)),
     );
   }
 

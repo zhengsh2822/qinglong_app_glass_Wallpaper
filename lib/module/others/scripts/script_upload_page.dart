@@ -7,6 +7,7 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/routes.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/upload_script_widget.dart';
 import 'package:qinglong_app/module/subscribe/add_subscribe_page.dart';
 import 'package:path/path.dart';
@@ -42,7 +43,7 @@ class ScriptUploadPageState extends ConsumerState<ScriptUploadPage> {
           ),
         ],
       ),
-      body: GlassPageBackground(
+      body: KeyboardAvoidingView(child: GlassPageBackground(
         child: SingleChildScrollView(
         primary: true,
         child: Column(
@@ -90,7 +91,7 @@ class ScriptUploadPageState extends ConsumerState<ScriptUploadPage> {
           ],
         ),
       ),
-      ),
+      )),
     );
   }
 

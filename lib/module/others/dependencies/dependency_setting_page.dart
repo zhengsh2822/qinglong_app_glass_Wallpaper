@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -320,7 +321,7 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
             title: '依赖设置',
             canBack: true,
           ),
-          body: body,
+          body: KeyboardAvoidingView(child: body),
         ),
         if (_saving)
           Positioned.fill(

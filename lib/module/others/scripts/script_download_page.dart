@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qinglong_app/base/commit_button.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/module/subscribe/add_subscribe_page.dart';
 import 'package:path/path.dart';
 import 'package:qinglong_app/utils/download_dir_utils.dart';
@@ -54,7 +55,7 @@ class _ScriptDownloadPageState extends ConsumerState<ScriptDownloadPage> {
           ],
           title: "远程地址",
         ),
-        body: GlassPageBackground(
+        body: KeyboardAvoidingView(child: GlassPageBackground(
           child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
           child: Column(
@@ -74,7 +75,7 @@ class _ScriptDownloadPageState extends ConsumerState<ScriptDownloadPage> {
             ],
           ),
         ),
-        ),
+        )),
       ),
     );
   }

@@ -20,6 +20,7 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/blur_effect.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -196,9 +197,10 @@ class _AgentPageState extends ConsumerState<AgentPage>
 
   @override
   void didChangeMetrics() {
-    // 必须用逻辑像素：View.viewInsets 是物理像素，直接使用会把接管起点
-    // 放大 devicePixelRatio 倍（输入框先飞出屏幕再砸下来）。
-    final bottom = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+    // 统一走 keyboardInsetOf：main.dart 全局把 MediaQuery.viewInsets 归零了，
+    // 且必须用逻辑像素（View.viewInsets 是物理像素，直接用会把接管起点放大
+    // devicePixelRatio 倍，输入框先飞出屏幕再砸下来）。
+    final bottom = keyboardInsetOf(context);
     if ((bottom - _lastKeyboard).abs() < 0.5) return;
     // IME 速度采样（px/s），供接管弹簧末速度接力
     final now = DateTime.now();
@@ -596,10 +598,7 @@ class _AgentPageState extends ConsumerState<AgentPage>
     final descColor = model.themeColor.descColor();
     final accent = model.primaryColor;
     final navBottom = MediaQuery.of(context).viewPadding.bottom;
-    // MediaQueryData.fromView 会做 devicePixelRatio 转换；直接读 View.viewInsets
-    // 拿到的是物理像素，会把输入框顶到最上面。
-    final keyboard =
-        MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+    final keyboard = keyboardInsetOf(context);
 
     // 悬浮输入框 bottom：接管期 = 弹簧值（超车落底 + 落点回弹）；
     // 键盘上 = 键盘上沿 + 8；收起静止 = 安全区 + 2（与底部导航同源）

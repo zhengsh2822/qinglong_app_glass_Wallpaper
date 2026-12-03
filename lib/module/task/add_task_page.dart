@@ -8,6 +8,7 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/upload_script_widget.dart';
 import 'package:qinglong_app/module/others/scripts/script_upload_page.dart';
@@ -75,7 +76,7 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
         title:
             (taskBean.sId == null || taskBean.sId!.isEmpty) ? "新增任务" : "编辑任务",
       ),
-      body: SingleChildScrollView(
+      body: KeyboardAvoidingView(child: SingleChildScrollView(
         primary: true,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -234,7 +235,7 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

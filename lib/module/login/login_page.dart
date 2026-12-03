@@ -18,6 +18,7 @@ import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_dialog.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
@@ -149,7 +150,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     Widget scaffold = Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
+      body: KeyboardAvoidingView(child: AnnotatedRegion<SystemUiOverlayStyle>(
         value:
             isCyber
                 ? SystemUiOverlayStyle.light
@@ -200,7 +201,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           ),
         ),
-      ),
+      )),
     );
     final hasLoggedInAccount = getIt<MultiAccountUserInfoViewModel>().tokenBeans
         .any((bean) => bean.token != null && bean.token!.isNotEmpty);

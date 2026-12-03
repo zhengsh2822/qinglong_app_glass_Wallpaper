@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
@@ -57,7 +58,7 @@ class _PushSettingPageState extends ConsumerState<PushSettingPage> {
           ),
         ],
       ),
-      body: GlassPageBackground(
+      body: KeyboardAvoidingView(child: GlassPageBackground(
         child:
             loading
                 ? const Center(child: LoadingWidget())
@@ -173,7 +174,7 @@ class _PushSettingPageState extends ConsumerState<PushSettingPage> {
                     ),
                   ),
                 ),
-      ),
+      )),
     );
     return isCyber ? CyberBackground(child: scaffold) : scaffold;
   }

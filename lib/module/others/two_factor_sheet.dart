@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/ui/button.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
 /// 两步验证启用弹层（对齐青龙面板「安全设置 → 两步验证」三步流程）。
@@ -121,10 +122,9 @@ class _TwoFactorSheetState extends ConsumerState<_TwoFactorSheet> {
     final Color descColor = theme.themeColor.descColor();
     final FontWeight fw = FontWeight(ref.watch(textWeightProvider));
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+    // 键盘避让统一走 KeyboardAvoidingView（main.dart 全局把
+    // MediaQuery.viewInsets 归零了，读 MediaQuery 拿不到键盘高度）
+    return KeyboardAvoidingView(
       child: GlassCard(
         margin: const EdgeInsets.all(15),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),

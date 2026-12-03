@@ -9,6 +9,7 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/selector_sheet.dart';
 import 'package:qinglong_app/module/others/dependencies/dependency_viewmodel.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -45,7 +46,7 @@ class _AddDependencyPageState extends ConsumerState<AddDependencyPage> {
           ),
         ],
       ),
-      body: GlassPageBackground(
+      body: KeyboardAvoidingView(child: GlassPageBackground(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,7 +115,7 @@ class _AddDependencyPageState extends ConsumerState<AddDependencyPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/glass_text_field.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
@@ -220,7 +221,7 @@ class StorageRetentionPageState extends ConsumerState<StorageRetentionPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: QlAppBar(title: '存储清理', canBack: true),
-      body: GlassPageBackground(child: body),
+      body: KeyboardAvoidingView(child: GlassPageBackground(child: body)),
     );
   }
 

@@ -13,6 +13,7 @@ import '../../base/ql_app_bar.dart';
 import '../../base/single_account_page.dart';
 import '../../base/ui/glass_card.dart';
 import '../../base/ui/glass_text_field.dart';
+import '../../base/ui/keyboard_inset.dart';
 import '../../base/ui/selectable_chip.dart';
 import '../subscribe/add_subscribe_page.dart';
 
@@ -120,7 +121,7 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
       ),
       // 与主题版一致：无卡片平铺，字段宽度 = 屏宽-32（左右留白16），
       // 与内容/标签数量无关，天然固定宽度（杜绝自适应宽窄不一）
-      body: GlassPageBackground(
+      body: KeyboardAvoidingView(child: GlassPageBackground(
         child: SingleChildScrollView(
           primary: true,
           child: Column(
@@ -295,7 +296,7 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 

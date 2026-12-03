@@ -5,6 +5,7 @@ import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
@@ -60,7 +61,7 @@ class CyberDialog {
                       ),
                     ),
                   ),
-                  Center(
+                  KeyboardAvoidingView(child: Center(
                     child: Opacity(
                       opacity: t,
                       child: Transform.scale(
@@ -98,7 +99,7 @@ class CyberDialog {
                         ),
                       ),
                     ),
-                  ),
+                  )),
                 ],
               ),
             );

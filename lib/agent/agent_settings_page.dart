@@ -12,6 +12,7 @@ import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/agent_toast.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/selector_card.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/scope_picker.dart';
@@ -32,8 +33,7 @@ class AgentSettingsPage extends ConsumerStatefulWidget {
   ConsumerState<AgentSettingsPage> createState() => _AgentSettingsPageState();
 }
 
-class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage>
-    with WidgetsBindingObserver {
+class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   final TextEditingController _baseUrl = TextEditingController();
   final TextEditingController _apiKey = TextEditingController();
   final TextEditingController _model = TextEditingController();
@@ -59,17 +59,9 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage>
     text: '9127',
   );
 
-  double _lastKeyboard = 0;
-
   /// 当前账号槽位，保留给「清空会话」「MCP 绑定」等账号级操作
   int _accountIndex = 0;
   bool _slotResolved = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
 
   @override
   void didChangeDependencies() {
@@ -84,16 +76,7 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage>
   }
 
   @override
-  void didChangeMetrics() {
-    final bottom = View.maybeOf(context)?.viewInsets.bottom ?? 0;
-    if (bottom == _lastKeyboard) return;
-    _lastKeyboard = bottom;
-    if (mounted) setState(() {});
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _baseUrl.dispose();
     _apiKey.dispose();
     _model.dispose();
@@ -234,18 +217,14 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage>
     // 真实监听状态：开关只是意图，进程重启后未恢复时会不一样
     final bool mcpRunning = AgentMCPServer.instance.running;
     final navBottom = MediaQuery.of(context).viewPadding.bottom;
-    // MediaQueryData.fromView 会做 devicePixelRatio 转换；直接读 View.viewInsets
-    // 拿到的是物理像素，会让底部留白变成三倍。
-    final keyboard =
-        MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
       appBar: QlAppBar(title: 'AI 设置'),
-      body: GlassPageBackground(child: Padding(
-        padding: EdgeInsets.only(bottom: keyboard),
-        child:
+      // 键盘避让统一走 KeyboardAvoidingView（main.dart 全局把
+      // MediaQuery.viewInsets 归零了，读 MediaQuery 拿不到键盘高度）
+      body: KeyboardAvoidingView(child: GlassPageBackground(child:
             _loading
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(

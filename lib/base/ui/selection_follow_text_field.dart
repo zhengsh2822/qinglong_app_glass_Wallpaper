@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
@@ -989,8 +990,9 @@ class _SelectionFollowTextFieldState
   ({double top, double bottom}) _dragEdges(RenderEditable re) {
     final Rect vp = _viewportOf(re);
     final MediaQueryData mq = MediaQuery.of(context);
-    // 键盘顶边（键盘打开时它盖住的部分同样不算可见）
-    final double imeTop = mq.size.height - mq.viewInsets.bottom;
+    // 键盘顶边（键盘打开时它盖住的部分同样不算可见）。
+    // MediaQuery.viewInsets 被 main.dart 全局归零，必须走 keyboardInsetOf 取真实值。
+    final double imeTop = mq.size.height - keyboardInsetOf(context);
     return (top: math.max(vp.top, 0), bottom: math.min(vp.bottom, imeTop));
   }
 

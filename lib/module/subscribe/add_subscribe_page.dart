@@ -7,6 +7,7 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
+import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/module/subscribe/subscribe_detail_page.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -98,7 +99,7 @@ class _AddSubscribePageState extends ConsumerState<AddSubscribePage> {
         ],
         title: widget.taskBean.isEmpty ? "新增订阅" : "编辑订阅",
       ),
-      body: GlassPageBackground(
+      body: KeyboardAvoidingView(child: GlassPageBackground(
         child: SingleChildScrollView(
         primary: true,
         child: Padding(
@@ -581,7 +582,7 @@ class _AddSubscribePageState extends ConsumerState<AddSubscribePage> {
           ),
         ),
       ),
-      ),
+      )),
     );
   }
 
