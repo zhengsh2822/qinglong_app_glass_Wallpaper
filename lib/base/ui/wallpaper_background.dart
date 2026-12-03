@@ -76,11 +76,17 @@ class WallpaperBackground extends StatelessWidget {
     final base = _buildBase(cfg, decodeWidth);
     // 关键：用 ImageFiltered 包裹底层背景，对壁纸自身做模糊，
     // 不采样 layer——避免跨路由模糊到下层路由的 page 内容。
+    //
+    // 边缘处理：源图层只有屏幕大小，高斯核在图层边缘默认会把「屏幕外」
+    // 当透明采样（decal），sigma 越大四边越淡（四边像掉了模糊/发黑）。
+    // tileMode: clamp —— 越界采样复制边缘像素而不是取透明，四边保持与
+    // 中心一致的模糊；不改变壁纸构图、不多渲染像素。
     final blurredBase = effectiveBlur > 0
         ? ImageFiltered(
             imageFilter: ImageFilter.blur(
               sigmaX: effectiveBlur,
               sigmaY: effectiveBlur,
+              tileMode: TileMode.clamp,
             ),
             child: base,
           )
