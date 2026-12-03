@@ -39,6 +39,16 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage>
   bool _loadingTwoFactor = true;
 
   @override
+  void initState() {
+    super.initState();
+    // 首帧就开始读状态，不等入场转场结束：通常转场结束时按钮已就绪，
+    // 不会出现「进入页面后按钮才补出来」的割裂感（focus 仍延迟到转场后）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadTwoFactorStatus();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
     final Widget scaffold = Scaffold(
@@ -269,17 +279,21 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage>
               "启用后，登录面板时需要输入验证器 App 生成的 6 位验证码。",
               style: TextStyle(fontSize: 12, color: descColor, height: 1.5),
             ),
-            if (!_loadingTwoFactor && activated != null) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ButtonWidget(
-                  title: activated ? "关闭两步验证" : "启用两步验证",
-                  isDestructive: activated,
-                  onTap: activated ? _disableTwoFactor : _enableTwoFactor,
-                ),
+            const SizedBox(height: 12),
+            // 按钮常驻（加载中显示“读取中…”置灰），保证卡片高度稳定，
+            // 不会出现状态读完后按钮才出现、卡片突然变高的跳变。
+            SizedBox(
+              width: double.infinity,
+              child: ButtonWidget(
+                title:
+                    _loadingTwoFactor
+                        ? "读取中…"
+                        : (activated == true ? "关闭两步验证" : "启用两步验证"),
+                isDestructive: activated == true,
+                enabled: !_loadingTwoFactor && activated != null,
+                onTap: activated == true ? _disableTwoFactor : _enableTwoFactor,
               ),
-            ],
+            ),
             const SizedBox(height: 15),
           ],
         ),
@@ -298,7 +312,7 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage>
 
   @override
   void onLazyLoad() {
+    // 只保留焦点（转场结束后再弹键盘）；两步验证状态已在 initState 首帧读取
     focusNode.requestFocus();
-    _loadTwoFactorStatus();
   }
 }
