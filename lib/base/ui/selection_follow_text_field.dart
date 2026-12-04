@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
@@ -361,7 +362,7 @@ class _SelectionFollowTextFieldState
     }
   }
 
-  // ── UI（壁纸版胶囊形毛玻璃视觉，与 GlassTextField 一致）──────
+  // ── UI（壁纸版毛玻璃视觉，与 GlassTextField 一致）──────
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider).themeMode;
@@ -369,18 +370,23 @@ class _SelectionFollowTextFieldState
     // 与卡片同色系描边，宽度 0.5（与 GlassTextField 一致）
     final borderColor =
         isDark ? CyberColors.borderGlow : AppleColors.cardBorder;
-    const radius = 24.0;
+    // 与 GlassTextField 一致：14 的 G2 连续曲率圆角矩形（非胶囊）
+    const radius = 14.0;
+    final BorderRadius br = BorderRadius.circular(radius);
+    final ShapeBorder shape = appCornerBorder(
+      borderRadius: br,
+      style: AppCornerStyle.continuous,
+      side: BorderSide(color: borderColor, width: 0.5),
+    );
     // 卡片模糊：SP 有设置时覆盖默认 sigma
     final effectiveSigma = SpUtil.getDouble(spCardBlurSigma, defValue: 4);
 
     return OptimizedFrostedGlass(
       sigma: effectiveSigma,
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: br,
+      cornerStyle: AppCornerStyle.continuous,
       child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: borderColor, width: 0.5),
-        ),
+        decoration: ShapeDecoration(shape: shape),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: TextField(
           contextMenuBuilder: copyableEditableTextMenu,

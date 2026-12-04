@@ -47,6 +47,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val SMS_CHANNEL = "com.qlapp.qinglong_app/sms"
     private val FLOATING_CLOCK_CHANNEL = "com.qlapp.qinglong_app/floating_clock"
     private val LIFECYCLE_CHANNEL = "com.qlapp.qinglong_app/lifecycle"
+    private val SYSTEM_PROXY_CHANNEL = "com.qlapp.qinglong_app/system_proxy"
     private var filePickerResult: MethodChannel.Result? = null
     private var webViewResult: MethodChannel.Result? = null
     private val FILE_PICKER_REQUEST_CODE = 1001
@@ -198,6 +199,46 @@ class MainActivity : FlutterFragmentActivity() {
                 "canDrawOverlays" -> { result.success(canDrawOverlays()) }
                 "requestOverlayPermission" -> { requestOverlayPermission(); result.success(true) }
                 else -> result.notImplemented()
+            }
+        }
+
+        // 系统代理读取通道 - Dart HttpClient 默认不读系统 HTTP 代理，
+        // GitHub 版本检测等外网请求需要显式套用（Clash 等"系统代理"模式）
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_PROXY_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method == "getProxy") {
+                try {
+                    var host: String? = null
+                    var port = -1
+                    // 1) 隐藏/废弃 API：多数 ROM 仍返回系统 HTTP 代理
+                    try {
+                        host = android.net.Proxy.getDefaultHost()
+                        port = android.net.Proxy.getDefaultPort()
+                    } catch (e: Throwable) {
+                    }
+                    // 2) Settings.Global.HTTP_PROXY（Clash 等"系统代理"会写入，格式 host:port）
+                    if (host.isNullOrEmpty() || port <= 0) {
+                        val raw = Settings.Global.getString(contentResolver, Settings.Global.HTTP_PROXY)
+                        if (!raw.isNullOrEmpty()) {
+                            val cleaned = raw.trim()
+                                .removePrefix("http://")
+                                .removePrefix("https://")
+                            val idx = cleaned.lastIndexOf(':')
+                            if (idx > 0) {
+                                host = cleaned.substring(0, idx)
+                                port = cleaned.substring(idx + 1).toIntOrNull() ?: -1
+                            }
+                        }
+                    }
+                    if (!host.isNullOrEmpty() && port > 0) {
+                        result.success(mapOf("host" to host, "port" to port))
+                    } else {
+                        result.success(null)
+                    }
+                } catch (e: Exception) {
+                    result.success(null)
+                }
+            } else {
+                result.notImplemented()
             }
         }
 

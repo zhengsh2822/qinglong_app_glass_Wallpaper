@@ -15,8 +15,8 @@ import 'package:qinglong_app/base/ui/container_transform_route.dart';
 import 'package:qinglong_app/base/ui/wallpaper_background.dart';
 import 'package:qinglong_app/module/home/home_page.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
-import 'package:qinglong_app/base/ui/cyber/cyber_dialog.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
+import 'package:qinglong_app/base/ui/g2_text_field.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
@@ -32,7 +32,6 @@ import 'package:flip_card/flip_card.dart';
 
 import '../others/change_account_page.dart';
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
-import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   final bool fromAddNewAccount;
@@ -430,12 +429,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               fontSize: 14,
               color: ref.watch(themeProvider).themeColor.descColor(),
             );
-    final field = TextField(
-      contextMenuBuilder: copyableEditableTextMenu,
-      onChanged: (_) => setState(() {}),
+    final Widget field = G2TextField(
       controller: controller,
       obscureText: obscureText,
       inputFormatters: inputFormatters,
+      autofocus: false,
+      onChanged: (_) => setState(() {}),
       style:
           isCyber
               ? TextStyle(
@@ -447,44 +446,37 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 fontSize: 16,
                 color: ref.watch(themeProvider).themeColor.title2Color(),
               ),
-      decoration:
+      hintText: hint,
+      hintStyle:
           isCyber
-              ? CyberInputDecoration.standard.copyWith(hintText: hint)
-              : InputDecoration(
-                filled: true,
-                fillColor:
-                    ref.watch(themeProvider).themeMode == modeWhite
-                        ? Colors.black.withValues(alpha: 0.03)
-                        : Colors.white.withValues(alpha: 0.05),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(
-                    color: ref
-                        .watch(themeProvider)
-                        .themeColor
-                        .title2Color()
-                        .withValues(alpha: 0.2),
-                    width: 1,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(
-                    color: ref.watch(themeProvider).primaryColor,
-                    width: 1.5,
-                  ),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                hintText: hint,
-                hintStyle: TextStyle(
-                  fontSize: 15,
-                  color: ref.watch(themeProvider).themeColor.hintColor(),
-                ),
+              ? TextStyle(
+                fontSize: 14,
+                color: Colors.white.withValues(alpha: 0.3),
+                fontFamily: 'MiSans',
+              )
+              : TextStyle(
+                fontSize: 15,
+                color: ref.watch(themeProvider).themeColor.hintColor(),
               ),
-      autofocus: false,
+      fillColor:
+          isCyber
+              ? Colors.white.withValues(alpha: 0.05)
+              : (ref.watch(themeProvider).themeMode == modeWhite
+                  ? Colors.black.withValues(alpha: 0.03)
+                  : Colors.white.withValues(alpha: 0.05)),
+      borderColor:
+          isCyber
+              ? Colors.transparent
+              : ref
+                  .watch(themeProvider)
+                  .themeColor
+                  .title2Color()
+                  .withValues(alpha: 0.2),
+      focusColor:
+          isCyber
+              ? CyberColors.cyan
+              : ref.watch(themeProvider).primaryColor,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

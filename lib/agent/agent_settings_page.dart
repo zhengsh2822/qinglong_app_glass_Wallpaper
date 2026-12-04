@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/agent_toast.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
+import 'package:qinglong_app/base/ui/g2_text_field.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/selector_card.dart';
@@ -615,20 +616,19 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     bool number = false,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(
-      contextMenuBuilder: copyableEditableTextMenu,
+    child: G2TextField(
       controller: controller,
       obscureText: obscure,
       keyboardType: number ? TextInputType.number : null,
       style: TextStyle(color: titleColor),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        labelStyle: TextStyle(fontSize: 12, color: descColor),
-        hintStyle: TextStyle(fontSize: 12, color: descColor),
-        border: const OutlineInputBorder(),
-        isDense: true,
-      ),
+      labelText: label,
+      labelStyle: TextStyle(fontSize: 12, color: descColor),
+      hintText: hint,
+      hintStyle: TextStyle(fontSize: 12, color: descColor),
+      fillColor: Colors.transparent,
+      borderColor: descColor.withValues(alpha: 0.3),
+      focusColor: titleColor,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     ),
   );
 

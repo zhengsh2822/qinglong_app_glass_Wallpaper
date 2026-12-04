@@ -14,6 +14,7 @@ import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
+import 'package:qinglong_app/base/ui/g2_text_field.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/optimized_frosted_glass.dart';
@@ -22,7 +23,6 @@ import 'package:qinglong_app/utils/utils.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 /// 京东助手页面
 /// 集成自 jdck_flutter 项目，适配青龙客户端主题系统
@@ -931,38 +931,23 @@ class _JdckPageState extends ConsumerState<JdckPage> {
     // 输入框标签/提示跟随次字体颜色（未自定义时回退主题默认）
     final Color labelColor = ref.read(themeProvider).customSecondaryTextColor;
     final Color hintColor = labelColor.withValues(alpha: 0.72);
-    return TextField(
-      contextMenuBuilder: copyableEditableTextMenu,
+    return G2TextField(
       controller: controller,
       obscureText: obscureText,
       style: TextStyle(color: textColor, fontSize: 16),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        labelStyle: TextStyle(
-          color: labelColor,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-        hintStyle: TextStyle(color: hintColor, fontSize: 15),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: labelColor.withValues(alpha: 0.25),
-            width: 1,
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: _dialogPrimaryColor(), width: 1.5),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 18,
-        ),
-        suffixIcon: suffixIcon,
+      labelText: label,
+      labelStyle: TextStyle(
+        color: labelColor,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
       ),
+      hintText: hint,
+      hintStyle: TextStyle(color: hintColor, fontSize: 15),
+      suffixIcon: suffixIcon,
+      fillColor: Colors.transparent,
+      borderColor: labelColor.withValues(alpha: 0.25),
+      focusColor: _dialogPrimaryColor(),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
     );
   }
 
@@ -1367,31 +1352,22 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                 style: TextStyle(color: subTextColor, fontSize: 14),
               ),
               const SizedBox(height: 12),
-              TextField(
-                contextMenuBuilder: copyableEditableTextMenu,
+              G2TextField(
                 controller: _restoreController,
                 maxLines: 6,
+                textAlignVertical: TextAlignVertical.top,
                 style: TextStyle(color: textColor, fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: '粘贴JSON数据...',
-                  hintStyle: TextStyle(
-                    color: subTextColor.withValues(alpha: 0.85),
-                    fontSize: 14,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: subTextColor.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: primaryColor, width: 1.5),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                hintText: '粘贴JSON数据...',
+                hintStyle: TextStyle(
+                  color: subTextColor.withValues(alpha: 0.85),
+                  fontSize: 14,
+                ),
+                fillColor: Colors.transparent,
+                borderColor: subTextColor.withValues(alpha: 0.25),
+                focusColor: primaryColor,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
                 ),
               ),
               const SizedBox(height: 16),

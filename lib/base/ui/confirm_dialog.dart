@@ -6,8 +6,8 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/capsule_glow_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
+import 'package:qinglong_app/base/ui/g2_text_field.dart';
 import 'package:qinglong_app/utils/extension.dart';
-import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 const double _dialogBarrierDim = 0.65;
 const Duration _dialogTransitionDuration = Duration(milliseconds: 400);
@@ -432,8 +432,7 @@ Future<String?> showInputDialog(
                 ),
               ],
               const SizedBox(height: 16),
-              TextField(
-                contextMenuBuilder: copyableEditableTextMenu,
+              G2TextField(
                 controller: controller,
                 keyboardType: keyboardType,
                 obscureText: obscureText,
@@ -441,26 +440,14 @@ Future<String?> showInputDialog(
                 autofocus: autofocus,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: theme.inputText, fontSize: 15),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: theme.inputBg,
-                  hintText: hintText,
-                  hintStyle: TextStyle(color: theme.inputHint, fontSize: 15),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: theme.inputBorder, width: 1),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(
-                      color: theme.primaryAction,
-                      width: 1.5,
-                    ),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                hintText: hintText,
+                hintStyle: TextStyle(color: theme.inputHint, fontSize: 15),
+                fillColor: theme.inputBg,
+                borderColor: theme.inputBorder,
+                focusColor: theme.primaryAction,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
                 ),
               ),
               const SizedBox(height: 24),
@@ -657,8 +644,7 @@ class _FrequencyDialogContentState extends State<_FrequencyDialogContent> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    TextField(
-                      contextMenuBuilder: copyableEditableTextMenu,
+                    G2TextField(
                       controller: widget.controller,
                       textAlign: TextAlign.center,
                       keyboardType: TextInputType.number,
@@ -669,27 +655,12 @@ class _FrequencyDialogContentState extends State<_FrequencyDialogContent> {
                         color: widget.theme.inputText,
                         fontSize: 15,
                       ),
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: widget.theme.inputBg,
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(
-                            color: widget.theme.inputBorder,
-                            width: 1,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(
-                            color: widget.theme.primaryAction,
-                            width: 1.5,
-                          ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
+                      fillColor: widget.theme.inputBg,
+                      borderColor: widget.theme.inputBorder,
+                      focusColor: widget.theme.primaryAction,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
                     ),
                     // 加载期间覆盖一个小尺寸 loading 指示器

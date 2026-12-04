@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/selectable_chip.dart';
+import 'package:qinglong_app/base/ui/g2_text_field.dart';
 import 'package:qinglong_app/utils/extension.dart';
-import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
 
 /// 一个青龙应用授权资源。中文名与 add_appkey_page.dart 的预设权限保持一致，
 /// 作为唯一数据源，避免两个页面各维护一份。
@@ -169,16 +169,18 @@ class _ScopePickerState extends ConsumerState<ScopePicker> {
         Row(
           children: <Widget>[
             Expanded(
-              child: TextField(
-                contextMenuBuilder: copyableEditableTextMenu,
+              child: G2TextField(
                 controller: _custom,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _addCustom(),
-                decoration: InputDecoration(
-                  hintText: '青龙新增权限，如 dashboard:read',
-                  isDense: true,
-                  border: const OutlineInputBorder(),
-                  hintStyle: TextStyle(fontSize: 12, color: descColor),
+                hintText: '青龙新增权限，如 dashboard:read',
+                hintStyle: TextStyle(fontSize: 12, color: descColor),
+                fillColor: Colors.transparent,
+                borderColor: descColor.withValues(alpha: 0.3),
+                focusColor: titleColor,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
               ),
             ),

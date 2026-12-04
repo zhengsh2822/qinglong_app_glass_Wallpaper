@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
+import 'package:qinglong_app/base/http/system_proxy.dart';
 import 'package:qinglong_app/base/ui/confirm_dialog.dart';
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
@@ -578,7 +579,10 @@ class _AboutPageState extends ConsumerState<AboutPage>
       return;
     }
     try {
-      final resp = await Dio().get(
+      // GitHub API 走系统代理（Clash 等"系统代理"模式）：
+      // Dart HttpClient 默认不读系统 HTTP 代理，直连在代理开启时反而失败
+      final Dio dio = await SystemProxy.createDio();
+      final resp = await dio.get(
         'https://api.github.com/repos/zhengsh2822/qinglong_app_glass_Wallpaper/releases/latest',
         options: Options(
           headers: {

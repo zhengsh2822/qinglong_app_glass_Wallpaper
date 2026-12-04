@@ -19,7 +19,8 @@ class StatusWidget extends ConsumerWidget {
     return Container(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(2),
+        // 胶囊圆角：徽章高度约 16~18，9 已足够呈胶囊形（原 2 近似直角）
+        borderRadius: BorderRadius.circular(9),
         border: Border.all(
           color: color,
           width: 1,

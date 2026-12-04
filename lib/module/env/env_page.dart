@@ -748,7 +748,8 @@ class EnvItemCell extends StatelessWidget {
                                 horizontal: 5,
                               ),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(3),
+                                // 排序号圆角适度放大（原 3 近似直角）；不做成胶囊/圆形
+                                borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
                                   color:
                                       ref

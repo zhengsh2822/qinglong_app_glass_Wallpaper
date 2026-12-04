@@ -20,6 +20,24 @@ class DependencyViewModel extends BaseViewModel {
   Timer? _installPollTimer;
   int _installPollCount = 0;
 
+  /// 依赖页页面级 context：刷新/轮询统一用它，而不是卡片自身 context。
+  /// 单卡片「重装」会立即打开日志页，卡片 context 可能随之失效（mounted=false），
+  /// 若轮询依赖卡片 context 会永久停止，表现为卡片一直停在「安装中」。
+  BuildContext? _pageContext;
+
+  void attachPageContext(BuildContext context) {
+    _pageContext = context;
+    debugPrint('[dep] attachPageContext');
+  }
+
+  void detachPageContext() {
+    debugPrint('[dep] detachPageContext');
+    _pageContext = null;
+    _installPollTimer?.cancel();
+    _installPollTimer = null;
+    _installPollCount = 0;
+  }
+
   @override
   void retry(BuildContext context, {bool showLoading = true}) async {
     await Future.wait([
@@ -52,32 +70,67 @@ class DependencyViewModel extends BaseViewModel {
     return linuxList;
   }
 
-  /// 存在「安装中」（status==0）依赖时轮询：每 2s 只刷新仍处于安装中的
-  /// 类型（通常 1 个请求/周期，而非固定 3 个全量请求），装完自动停止。
-  /// 上限 ~5 分钟防失控。
+  /// 存在「排队中」(status=6) 或「安装中」(status=0) 依赖时轮询：
+  /// 每 2~3s 只刷新仍处于 pending 的类型（通常 1 个请求/周期，而非固定 3 个
+  /// 全量请求），装完自动停止。上限 ~15 分钟防失控。
+  /// 注意：服务端 create/reinstall 返回的是 queued(6)，安装队列轮到自己才会
+  /// 变 installing(0)；只认 0 会导致排队阶段完全不刷新（卡片一直停在安装中）。
   void _syncInstallStatus(BuildContext context) {
-    final List<String> pending = [
+    final BuildContext pollContext = _pageContext ?? context;
+    final List<String> installing = [
       if (nodeJsList.any((e) => (e.status ?? -1) == 0)) "nodejs",
       if (python3List.any((e) => (e.status ?? -1) == 0)) "python3",
       if (linuxList.any((e) => (e.status ?? -1) == 0)) "linux",
     ];
+    final Set<String> pending = <String>{
+      ...installing,
+      if (nodeJsList.any((e) => (e.status ?? -1) == 6)) "nodejs",
+      if (python3List.any((e) => (e.status ?? -1) == 6)) "python3",
+      if (linuxList.any((e) => (e.status ?? -1) == 6)) "linux",
+    };
     if (pending.isEmpty) {
+      debugPrint('[dep] poll clear (no pending)');
       _installPollTimer?.cancel();
       _installPollTimer = null;
       _installPollCount = 0;
       return;
     }
-    if (_installPollTimer != null || _installPollCount > 150) return;
-    _installPollTimer = Timer(const Duration(seconds: 2), () async {
+    if (_installPollTimer != null || _installPollCount > 450) return;
+    // 安装中 2s；纯排队阶段 3s（排队可能较久，降低无效请求频率）
+    final Duration interval =
+        installing.isNotEmpty
+            ? const Duration(seconds: 2)
+            : const Duration(seconds: 3);
+    debugPrint(
+      '[dep] poll schedule pending=${pending.join(",")} '
+      'installing=${installing.join(",")} in=${interval.inSeconds}s '
+      'count=$_installPollCount',
+    );
+    _installPollTimer = Timer(interval, () async {
       _installPollTimer = null;
       _installPollCount++;
       // 页面已退出时停止轮询，防止 context 失效
-      if (!context.mounted) {
+      if (!pollContext.mounted) {
+        debugPrint('[dep] poll stop: page unmounted');
         _installPollCount = 0;
         return;
       }
-      await Future.wait(pending.map((t) => loadData(context, t)));
+      debugPrint('[dep] poll tick #$_installPollCount types=${pending.join(",")}');
+      await Future.wait(pending.map((t) => loadData(pollContext, t)));
     });
+  }
+
+  String _statusSummary(String type) {
+    final List<DependencyBean> list =
+        type == "nodejs"
+            ? nodeJsList
+            : (type == "python3" ? python3List : linuxList);
+    final Map<int, int> count = {};
+    for (final e in list) {
+      final int s = e.status ?? -1;
+      count[s] = (count[s] ?? 0) + 1;
+    }
+    return count.entries.map((e) => '${e.key}x${e.value}').join(',');
   }
 
   Future<void> loadData(
@@ -86,6 +139,8 @@ class DependencyViewModel extends BaseViewModel {
     bool showLoading = false,
   ]) async {
     type = type.toLowerCase();
+    // 统一走页面级 context，卡片 context 失效时刷新/轮询仍可继续
+    final BuildContext apiContext = _pageContext ?? context;
     if (showLoading &&
         ((type == "nodejs" && nodeJsList.isEmpty) ||
             (type == "python3" && python3List.isEmpty) ||
@@ -94,7 +149,7 @@ class DependencyViewModel extends BaseViewModel {
     }
 
     HttpResponse<List<DependencyBean>> response =
-        await SingleAccountPageState.ofApi(context).dependencies(type);
+        await SingleAccountPageState.ofApi(apiContext).dependencies(type);
     if (response.success && response.bean != null) {
       if (type == "nodejs") {
         nodeJsList.clear();
@@ -108,10 +163,12 @@ class DependencyViewModel extends BaseViewModel {
         linuxList.clear();
         linuxList.addAll(response.bean!);
       }
+      debugPrint('[dep] load $type n=${response.bean!.length} status={${_statusSummary(type)}}');
       success();
-      if (!context.mounted) return;
-      _syncInstallStatus(context);
+      if (!apiContext.mounted) return;
+      _syncInstallStatus(apiContext);
     } else {
+      debugPrint('[dep] load $type failed: ${response.message}');
       if (showLoading) {
         failed(response.message ?? "加载失败", notify: true);
       } else {
@@ -146,6 +203,8 @@ class DependencyViewModel extends BaseViewModel {
         !list.any((e) => e.mustId == bean.mustId)) {
       list.insert(0, bean);
     }
+    // 新任务从 0 开始计轮询次数，避免上一轮达到上限后不再刷新
+    _installPollCount = 0;
     success();
   }
 
@@ -155,11 +214,15 @@ class DependencyViewModel extends BaseViewModel {
     List<String?>? sId,
     List<int?>? id,
   ) async {
+    // 卡片「重装」会立即打开日志页，卡片 context 可能失效；统一用页面 context
+    final BuildContext apiContext = _pageContext ?? context;
     await SingleAccountPageState.ofApi(
-      context,
+      apiContext,
     ).dependencyReinstall(sId ?? [], id ?? []);
-    if (!context.mounted) return;
-    await loadData(context, type);
+    if (!apiContext.mounted) return;
+    // 重装后重新计时轮询，保证排队→安装→结果全程刷新
+    _installPollCount = 0;
+    await loadData(apiContext, type);
   }
 
   /// 删除依赖：keys 对应卡片立即进入「删除中」状态（禁交互），
@@ -171,6 +234,7 @@ class DependencyViewModel extends BaseViewModel {
     List<int?>? ids, {
     List<String?>? keys,
   }) async {
+    final BuildContext apiContext = _pageContext ?? context;
     final Set<String> keySet =
         keys?.whereType<String>().where((e) => e.isNotEmpty).toSet() ??
         <String>{};
@@ -185,7 +249,7 @@ class DependencyViewModel extends BaseViewModel {
     bool ok = false;
     try {
       final response = await SingleAccountPageState.ofApi(
-        context,
+        apiContext,
       ).delDependency(sId, ids);
       ok = response.success;
       if (!ok && (response.message?.isNotEmpty ?? false)) {
@@ -194,8 +258,8 @@ class DependencyViewModel extends BaseViewModel {
     } catch (e) {
       "删除失败：$e".toast();
     }
-    if (ok && context.mounted) {
-      await loadData(context, type);
+    if (ok && apiContext.mounted) {
+      await loadData(apiContext, type);
     }
     if (keySet.isNotEmpty) {
       // 保底显示：删除+刷新完成后，若徽章显示不足最小时长则等补齐再移除

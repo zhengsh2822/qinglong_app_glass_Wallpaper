@@ -87,11 +87,11 @@ class CyberInputDecoration {
     filled: true,
     fillColor: Colors.white.withValues(alpha: 0.05),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide.none,
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(
         color: CyberColors.cyan.withValues(alpha: 0.5),
         width: 1,

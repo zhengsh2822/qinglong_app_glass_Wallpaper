@@ -888,6 +888,9 @@ class Api {
     ).get<List<DependencyBean>>(
       getIt<Url>(instanceName: index.toString()).dependencies,
       {"type": type.toString()},
+      // 依赖安装状态可变（排队/安装中/失败），且状态轮询依赖实时数据；
+      // 走默认 3 分钟 HTTP 缓存会导致安装失败后卡片仍显示旧状态
+      useCache: false,
     );
   }
 

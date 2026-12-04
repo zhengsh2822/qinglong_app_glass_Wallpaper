@@ -540,26 +540,26 @@ class ThemeViewModel extends ChangeNotifier {
         hintStyle: TextStyle(fontSize: 14, color: CyberColors.descColor),
         labelStyle: const TextStyle(color: CyberColors.cyan, fontSize: 14),
         isDense: true,
-        // 圆柱形输入框：水平 padding 加大，圆角24（胶囊形）
+        // 圆角矩形输入框：圆角 14（与卡片内嵌输入框统一，非胶囊）
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 12,
         ),
         focusedBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: CyberColors.cyan, width: 1),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
         ),
         enabledBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: CyberColors.idleGray, width: 1),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
         ),
         disabledBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: CyberColors.idleGray, width: 1),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
         ),
         border: OutlineInputBorder(
           borderSide: const BorderSide(color: CyberColors.idleGray, width: 1),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
         ),
       ),
       tabBarTheme: const TabBarThemeData(
