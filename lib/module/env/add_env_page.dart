@@ -104,7 +104,8 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
                       focusNode: (envBean.sId == null || envBean.sId!.isEmpty) ? focusNode : null,
                       controller: _nameController,
                       hintText: "请输入名称",
-                      maxLines: 3,
+                      // 固定单行：输入框不随字符数撑高
+                      maxLines: 1,
                       minLines: 1,
                     ),
                   ],
@@ -132,7 +133,8 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
                       debugLabel: 'AddEnvPage:值',
                       focusNode: (envBean.sId == null || envBean.sId!.isEmpty) ? null : focusNode,
                       controller: _valueController,
-                      maxLines: 8,
+                      // 随内容增长，最多 4 行；超过后在框内滚动，不再继续撑高
+                      maxLines: 4,
                       minLines: 1,
                       decoration: const InputDecoration(
                         hintText: "请输入值",
@@ -160,7 +162,8 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
                       height: 10,
                     ),
                     GlassTextField(
-                      maxLines: 3,
+                      // 固定单行：超出内容左右滑动查看
+                      maxLines: 1,
                       minLines: 1,
                       controller: _remarkController,
                       hintText: "请输入备注",

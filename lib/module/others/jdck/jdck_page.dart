@@ -947,7 +947,8 @@ class _JdckPageState extends ConsumerState<JdckPage> {
       fillColor: Colors.transparent,
       borderColor: labelColor.withValues(alpha: 0.25),
       focusColor: _dialogPrimaryColor(),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      // 标签已由 G2TextField 画在框外，垂直 padding 不再需要旧版浮动标签的 18
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     );
   }
 
@@ -1004,6 +1005,12 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                           localHidden ? Icons.visibility_off : Icons.visibility,
                           color: subTextColor,
                           size: 20,
+                        ),
+                        // 紧凑尺寸：避免默认 48x48 点击区把密码框撑高
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
                         ),
                         onPressed:
                             () => setDialogState(
@@ -1116,6 +1123,12 @@ class _JdckPageState extends ConsumerState<JdckPage> {
                           editHidden ? Icons.visibility_off : Icons.visibility,
                           color: subTextColor,
                           size: 20,
+                        ),
+                        // 紧凑尺寸：避免默认 48x48 点击区把密码框撑高
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
                         ),
                         onPressed:
                             () =>
