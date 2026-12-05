@@ -6,16 +6,13 @@ plugins {
 
 android {
     namespace = "com.qlapp.qinglong_app"
-    compileSdk = 36
+    // permission_handler_android 已要求 compileSdk 37（本机 SDK 已装 android-37）
+    compileSdk = 37
     ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
     defaultConfig {
@@ -61,6 +58,13 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+    }
+}
+
+// Kotlin 2.4 起 kotlinOptions.jvmTarget 已废弃并报错，改用 compilerOptions DSL
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 }
 
