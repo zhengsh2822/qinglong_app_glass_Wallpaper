@@ -107,19 +107,30 @@ class _AppConfigBackupPageState extends ConsumerState<AppConfigBackupPage>
     }
     setState(() => _busy = true);
     try {
-      final file = await AppConfigBackup.exportToFile(pass.trim());
+      final bytes = await AppConfigBackup.exportBytes(pass.trim());
+      final name = AppConfigBackup.suggestFileName();
+      // 走系统「另存为」，由用户选择下载目录/网盘等可访问位置
+      final status = await FilePickerUtils.saveFile(name: name, bytes: bytes);
       if (!mounted) return;
-      await Share.shareXFiles([
-        XFile(file.path, mimeType: "application/octet-stream"),
-      ], text: "青龙客户端 App 配置备份（加密）");
-      if (!mounted) return;
-      await showConfirmDialog(
-        context,
-        title: "导出成功",
-        content: "加密备份已生成：\n${file.path}\n\n若分享面板未保存，可再次导出。",
-        cancelLabel: null,
-        confirmLabel: "知道了",
-      );
+      if (status == "saved") {
+        await showConfirmDialog(
+          context,
+          title: "导出成功",
+          content: "加密备份已保存到你选择的位置。\n文件名：$name",
+          cancelLabel: null,
+          confirmLabel: "知道了",
+        );
+      } else if (status == "unsupported") {
+        // 非 Android 平台兜底：写入临时文件后走分享面板
+        final file = await AppConfigBackup.writeTempFile(bytes, name);
+        if (!mounted) return;
+        await Share.shareXFiles([
+          XFile(file.path, mimeType: "application/octet-stream"),
+        ], text: "青龙客户端 App 配置备份（加密）");
+      } else if (status == "error") {
+        "导出失败，请重试".toast();
+      }
+      // canceled：用户主动取消保存，不额外提示
     } catch (e) {
       if (mounted) "导出失败：$e".toast();
     } finally {

@@ -166,24 +166,27 @@ class AppConfigBackup {
     };
   }
 
-  /// 导出为加密文件，返回落盘路径（应用私有目录，随后由系统分享面板另存）。
-  static Future<File> exportToFile(String password) async {
+  /// 生成加密备份字节（文件名由 [suggestFileName] 提供，交给系统另存为）。
+  static Future<Uint8List> exportBytes(String password) async {
     final payload = await collect();
     final plain = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
-    final encrypted = await CryptoUtils.encryptBytes(plain, password);
+    return CryptoUtils.encryptBytes(plain, password);
+  }
 
-    final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory("${docs.path}/app_config_backup");
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
+  static String suggestFileName() {
     final stamp = DateTime.now()
         .toIso8601String()
         .replaceAll(RegExp(r"[:.]"), "-")
         .split("+")
         .first;
-    final file = File("${dir.path}/qinglong_app_config_$stamp.qlbak");
-    await file.writeAsBytes(encrypted, flush: true);
+    return "qinglong_app_config_$stamp.qlbak";
+  }
+
+  /// 非 Android 平台兜底：写入临时目录，供系统分享面板另存。
+  static Future<File> writeTempFile(Uint8List bytes, String name) async {
+    final dir = await getTemporaryDirectory();
+    final file = File("${dir.path}/$name");
+    await file.writeAsBytes(bytes, flush: true);
     return file;
   }
 
@@ -228,6 +231,7 @@ class AppConfigBackup {
   }
 
   /// 账号按 host 合并，避免覆盖当前已有账号。
+  /// 备份里没有账号时不做任何写入，防止空备份把现有账号清空。
   static void _restoreAccounts(dynamic accounts) {
     if (accounts is! Map) return;
     final vm = getIt<MultiAccountUserInfoViewModel>();
@@ -247,8 +251,9 @@ class AppConfigBackup {
     }
 
     final tokens = accounts["tokens"];
-    if (tokens is List) {
+    if (tokens is List && tokens.isNotEmpty) {
       final merged = <TokenBean>[...vm.tokenBeans];
+      var added = false;
       for (final item in tokens) {
         if (item is! Map) continue;
         try {
@@ -256,10 +261,11 @@ class AppConfigBackup {
           if (bean.host == null || bean.token == null) continue;
           if (!merged.any((e) => e.host == bean.host)) {
             merged.add(bean);
+            added = true;
           }
         } catch (_) {}
       }
-      vm.resetTokenBeans(merged);
+      if (added) vm.resetTokenBeans(merged);
     }
   }
 }

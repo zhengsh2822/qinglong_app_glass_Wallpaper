@@ -24,4 +24,23 @@ class FilePickerUtils {
       return null;
     }
   }
+
+  /// 调用系统「另存为」，由用户选择保存位置。
+  /// 返回 saved / canceled / error / unsupported（非 Android 平台）。
+  static Future<String> saveFile({
+    required String name,
+    required Uint8List bytes,
+  }) async {
+    try {
+      final String? result = await _channel.invokeMethod<String>(
+        'saveFile',
+        {'name': name, 'bytes': bytes},
+      );
+      return result ?? 'error';
+    } on MissingPluginException {
+      return 'unsupported';
+    } catch (_) {
+      return 'error';
+    }
+  }
 }

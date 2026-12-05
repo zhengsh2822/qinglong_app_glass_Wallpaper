@@ -50,8 +50,11 @@ class MainActivity : FlutterFragmentActivity() {
     private val SYSTEM_PROXY_CHANNEL = "com.qlapp.qinglong_app/system_proxy"
     private var filePickerResult: MethodChannel.Result? = null
     private var webViewResult: MethodChannel.Result? = null
+    private var saveFileResult: MethodChannel.Result? = null
+    private var pendingSaveTemp: File? = null
     private val FILE_PICKER_REQUEST_CODE = 1001
     private val WEBVIEW_REQUEST_CODE = 1002
+    private val SAVE_FILE_REQUEST_CODE = 1003
 
     private var smsSink: EventChannel.EventSink? = null
     private var smsReceiver: BroadcastReceiver? = null
@@ -155,6 +158,31 @@ class MainActivity : FlutterFragmentActivity() {
                     type = "*/*"
                 }
                 startActivityForResult(intent, FILE_PICKER_REQUEST_CODE)
+            } else if (call.method == "saveFile") {
+                // 系统「另存为」：由用户选择保存位置（下载/网盘等），
+                // 不再落到应用私有目录导致外部无法访问。
+                val name = call.argument<String>("name") ?: "backup.qlbak"
+                val bytes = call.argument<ByteArray>("bytes")
+                if (bytes == null) {
+                    result.success("error")
+                } else {
+                    try {
+                        val tempDir = File(cacheDir, "save_files")
+                        if (!tempDir.exists()) tempDir.mkdirs()
+                        val temp = File(tempDir, name)
+                        FileOutputStream(temp).use { it.write(bytes) }
+                        pendingSaveTemp = temp
+                        saveFileResult = result
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/octet-stream"
+                            putExtra(Intent.EXTRA_TITLE, name)
+                        }
+                        startActivityForResult(intent, SAVE_FILE_REQUEST_CODE)
+                    } catch (e: Exception) {
+                        result.success("error")
+                    }
+                }
             } else {
                 result.notImplemented()
             }
@@ -396,6 +424,25 @@ class MainActivity : FlutterFragmentActivity() {
                 filePickerResult?.success(null)
             }
             filePickerResult = null
+        }
+        if (requestCode == SAVE_FILE_REQUEST_CODE) {
+            val result = saveFileResult
+            saveFileResult = null
+            val temp = pendingSaveTemp
+            pendingSaveTemp = null
+            if (resultCode == Activity.RESULT_OK && data?.data != null && temp != null && temp.exists()) {
+                try {
+                    contentResolver.openOutputStream(data.data!!)?.use { out ->
+                        temp.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    result?.success("saved")
+                } catch (e: Exception) {
+                    result?.success("error")
+                }
+            } else {
+                result?.success("canceled")
+            }
+            temp?.delete()
         }
         if (requestCode == WEBVIEW_REQUEST_CODE) {
             if (resultCode == Activity.RESULT_OK && data != null) {
