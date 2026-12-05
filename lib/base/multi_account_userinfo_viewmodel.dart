@@ -34,6 +34,14 @@ class MultiAccountUserInfoViewModel {
   }
 
   MultiAccountUserInfoViewModel() {
+    reload();
+  }
+
+  /// 从本地存储重新读取账号列表（导入 App 配置备份后调用，
+  /// 否则内存里的列表还是导入前的旧数据）。
+  void reload() {
+    tokenBeans.clear();
+    historyAccounts.clear();
     try {
       List<dynamic>? tempTokenList = jsonDecode(SpUtil.getString(spTokenBeanList, defValue: '[]'));
 

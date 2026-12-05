@@ -24,6 +24,7 @@ import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/in_app_purchase_page.dart';
+import 'package:qinglong_app/module/backup/app_config_backup_page.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/login_helper.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
@@ -193,7 +194,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 30),
                 // 登录按钮
                 _buildLoginButton(isCyber),
-                const SizedBox(height: 30),
+                const SizedBox(height: 16),
+                // 未登录状态也可从加密备份恢复账号与本地配置
+                _buildImportBackupEntry(isCyber),
+                const SizedBox(height: 16),
                 // 历史账号
                 _buildHistoryAccounts(),
               ],
@@ -603,6 +607,49 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     login(_cIdController.text, _cSecretController.text);
                   }
                 },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 未登录状态导入 App 配置备份（账号 + 本地设置）
+  Widget _buildImportBackupEntry(bool isCyber) {
+    final Color color =
+        isCyber ? CyberColors.descColor : const Color(0xff555555);
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        width: MediaQuery.of(context).size.width,
+        child: Center(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              final bool ok = await showAppConfigImportFlow(context);
+              if (ok && mounted) setState(() {});
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.arrow_counterclockwise,
+                    size: 15,
+                    color: color,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    "从备份恢复 App 配置",
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 14,
+                      fontFamily: 'MiSans',
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

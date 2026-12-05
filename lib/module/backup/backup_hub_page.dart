@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
 import 'package:qinglong_app/base/ui/spring_scroll_view.dart';
 import 'package:qinglong_app/module/backup/backup_restore_page.dart';
+import 'package:qinglong_app/module/backup/app_config_backup_page.dart';
 
 /// 文件备份聚合页：入口分发到「备份与恢复」（本地）与「WebDAV备份」（云）。
 class BackupHubPage extends ConsumerStatefulWidget {
@@ -68,6 +69,19 @@ class _BackupHubPageState extends ConsumerState<BackupHubPage>
                       desc: "加密备份到你自己的 WebDAV 服务器（坚果云 / NAS / OpenList 等）",
                       onTap: () {
                         Navigator.of(context).pushNamed(Routes.routeWebDav);
+                      },
+                    ),
+                    const Divider(height: 1, indent: 15),
+                    _buildEntry(
+                      icon: CupertinoIcons.device_phone_portrait,
+                      title: "App 配置备份",
+                      desc: "账号 + 主题 / 壁纸 / 字体等本地配置，未登录也能导入",
+                      onTap: () {
+                        Navigator.of(context).push(
+                          WallpaperPageRoute(
+                            builder: (context) => const AppConfigBackupPage(),
+                          ),
+                        );
                       },
                     ),
                   ],
