@@ -75,6 +75,13 @@ class AppConfigBackup {
     return false;
   }
 
+  /// AI 助手：模型配置、场景授权、MCP、会话记录与设备口令都在 agent_ 前缀下。
+  /// 其中 API Key 由设备口令加密，设备口令一起备份才能在新安装上解密。
+  static bool _isAgentKey(String key) => key.startsWith("agent_");
+
+  /// 京东助手：账号、面板绑定、Cookie/Token 都在 jdck_ 前缀下。
+  static bool _isJdckKey(String key) => key.startsWith("jdck_");
+
   static Map<String, dynamic> _encodeValue(Object? value) {
     if (value is bool) return {"t": "b", "v": value};
     if (value is int) return {"t": "i", "v": value};
@@ -114,7 +121,10 @@ class AppConfigBackup {
     final settings = <String, Map<String, dynamic>>{};
     final keys = SpUtil.getKeys() ?? <String>{};
     for (final key in keys) {
-      if (_globalKeys.contains(key) || _isAccountScoped(key)) {
+      if (_globalKeys.contains(key) ||
+          _isAccountScoped(key) ||
+          _isAgentKey(key) ||
+          _isJdckKey(key)) {
         settings[key] = _encodeValue(SpUtil.getDynamic(key));
       }
     }

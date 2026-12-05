@@ -55,8 +55,10 @@ class _AppConfigBackupPageState extends ConsumerState<AppConfigBackupPage>
                 padding: const EdgeInsets.all(15),
                 child: Text(
                   "账号信息（域名 / 用户名 / 别名 / Token）\n"
-                  "本地设置（主题、壁纸、字体、模糊、卡片样式、WebDAV 配置、单实例等）\n\n"
-                  "不含青龙面板数据、AI 会话与京东 Cookie。\n"
+                  "本地设置（主题、壁纸、字体、模糊、卡片样式、WebDAV、单实例等）\n"
+                  "AI 助手（模型与密钥、场景授权、MCP 配置、会话记录）\n"
+                  "京东助手（账号、面板绑定、Cookie / Token）\n\n"
+                  "不含青龙面板数据。\n"
                   "未登录状态也能导出和导入，备份文件全程加密。",
                   style: TextStyle(fontSize: 13, height: 1.6, color: descColor),
                 ),
