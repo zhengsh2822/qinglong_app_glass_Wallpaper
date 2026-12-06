@@ -106,7 +106,7 @@ class _ConfigEditPageState extends ConsumerState<ConfigEditPage> {
           FocusManager.instance.primaryFocus?.unfocus();
 
           if (preResult == result) {
-            Navigator.of(context).pop();
+            Navigator.of(context).pop(result);
           } else {
             showConfirmDialog(
               context,
@@ -200,13 +200,14 @@ class _ConfigEditPageState extends ConsumerState<ConfigEditPage> {
                 if (!context.mounted) return;
                 await EasyLoading.show(status: " 提交：");
                 if (!context.mounted) return;
+                final String submitted = result;
                 HttpResponse<NullResponse> response =
                     await SingleAccountPageState.ofApi(
                       context,
-                    ).saveFile(widget.title, result);
+                    ).saveFile(widget.title, submitted);
                 if (!context.mounted) return;
                 if (Platform.isIOS) {
-                  await notifyICloud(context, widget.title, result);
+                  await notifyICloud(context, widget.title, submitted);
                 }
                 if (!context.mounted) return;
                 // WebDAV 自动云备份不受平台门控（iCloud 还原仅 iOS 有意义）
@@ -219,7 +220,8 @@ class _ConfigEditPageState extends ConsumerState<ConfigEditPage> {
                 if (!context.mounted) return;
                 if (response.success) {
                   "提交成功".toast();
-                  Navigator.of(context).pop(result);
+                  // 保存后留在本页；同步退出确认基准，避免再次返回时误报未提交
+                  setState(() => preResult = submitted);
                 } else {
                   (response.message ?? "").toast();
                 }

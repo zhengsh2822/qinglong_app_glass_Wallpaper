@@ -117,7 +117,10 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
             },
           ),
         ],
-        title: "新增应用",
+        title:
+            (widget.bean.containsKey("_id") || widget.bean.containsKey("id"))
+                ? "编辑应用"
+                : "新增应用",
       ),
       // 与主题版一致：无卡片平铺，字段宽度 = 屏宽-32（左右留白16），
       // 与内容/标签数量无关，天然固定宽度（杜绝自适应宽窄不一）
@@ -340,7 +343,14 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
     if (!mounted) return;
 
     if (response.success) {
-      Navigator.of(context).pop(true);
+      final bool editing =
+          widget.bean.containsKey("_id") || widget.bean.containsKey("id");
+      if (editing) {
+        // 编辑：留在本页；新增：返回列表
+        "保存成功".toast();
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } else {
       response.message?.toast();
     }

@@ -125,15 +125,14 @@ class _SubscribePageState extends ConsumerState<SubscribePage> {
                   )
                   .then((value) {
                     if (!context.mounted) return;
-                    if (value != null && value == true) {
-                      ref
-                          .read(
-                            SingleAccountPageState.ofSubscribeProvider(context)(
-                              getProviderName(context),
-                            ),
-                          )
-                          .loadData(context);
-                    }
+                    // 编辑页保存后可能留在本页，返回时未必带结果：无条件刷新列表
+                    ref
+                        .read(
+                          SingleAccountPageState.ofSubscribeProvider(context)(
+                            getProviderName(context),
+                          ),
+                        )
+                        .loadData(context);
                   });
             },
             child: const Padding(
@@ -322,15 +321,14 @@ class TaskItemCell extends StatelessWidget {
                 )
                 .then((value) {
                   if (!context.mounted) return;
-                  if (value != null && value == true) {
-                    ref
-                        .read(
-                          SingleAccountPageState.ofSubscribeProvider(context)(
-                            getProviderName(context),
-                          ),
-                        )
-                        .loadData(context);
-                  }
+                  // 编辑页保存后可能留在本页，返回时未必带结果：无条件刷新列表
+                  ref
+                      .read(
+                        SingleAccountPageState.ofSubscribeProvider(context)(
+                          getProviderName(context),
+                        ),
+                      )
+                      .loadData(context);
                 });
           },
         ),

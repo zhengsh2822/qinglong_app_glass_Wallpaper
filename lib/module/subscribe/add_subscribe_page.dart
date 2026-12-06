@@ -713,7 +713,10 @@ class _AddSubscribePageState extends ConsumerState<AddSubscribePage> {
       if (!mounted) return;
       if (response.success) {
         "提交成功".toast();
-        Navigator.of(context).pop(true);
+        // 编辑：留在本页继续调整；新增：返回列表
+        if (!params.containsKey("id")) {
+          Navigator.of(context).pop(true);
+        }
       } else {
         response.message?.toast();
       }

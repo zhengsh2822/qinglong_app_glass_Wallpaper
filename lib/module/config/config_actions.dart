@@ -337,10 +337,15 @@ Future<void> _editConfig(
         Routes.routeConfigEdit,
         arguments: {"title": bean.title, "content": text},
       )
-      .then((value) {
+      .then((value) async {
         if (value != null && value is String && value.isNotEmpty) {
           onContentChanged?.call(value);
+          return;
         }
+        if (!context.mounted) return;
+        // 编辑页保存后留在本页，返回时可能不带内容：拉一次最新内容回填
+        final String? fresh = await _resolveContent(context, bean, null);
+        if (fresh != null) onContentChanged?.call(fresh);
       });
 }
 

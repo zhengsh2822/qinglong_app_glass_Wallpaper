@@ -133,11 +133,21 @@ class AgentConfigStore {
 
   static final Map<String, String> _memoryKeys = <String, String>{};
 
+  /// 已解密的配置内存缓存：API Key 解密走 PBKDF2，进一次 AI 助手解一次
+  /// 会明显拖慢后端初始化；保存与备份导入时同步失效。
+  static AgentConfig? _cachedConfig;
+
+  /// 同步读取后端档位：会话首帧预载只需要 label，不能等 API Key 解密。
+  static AgentBackendType get backendTypeSync =>
+      AgentBackendTypeX.from(SpUtil.getString(_kBackend));
+
   static bool? _decodeBool(String v) =>
       v == '1' ? true : (v == '0' ? false : null);
 
   static Future<AgentConfig> load() async {
-    return AgentConfig(
+    final AgentConfig? cached = _cachedConfig;
+    if (cached != null) return cached;
+    final AgentConfig config = AgentConfig(
       backendType: AgentBackendTypeX.from(SpUtil.getString(_kBackend)),
       llmBaseUrl: SpUtil.getString(_kLlmBaseUrl),
       llmApiKey: await _readSecret(_kLlmApiKey),
@@ -153,6 +163,8 @@ class AgentConfigStore {
       mcpLan: SpUtil.getBool(_kMcpLan),
       mcpClient: SpUtil.getString(_kMcpClient, defValue: 'cursor'),
     );
+    _cachedConfig = config;
+    return config;
   }
 
   static Future<void> save(AgentConfig config) async {
@@ -176,6 +188,7 @@ class AgentConfigStore {
     await SpUtil.putString(_kMcpClient, config.mcpClient);
     await _writeSecret(_kLlmApiKey, config.llmApiKey.trim());
     await _writeSecret(_kRemoteToken, config.remoteToken.trim());
+    _cachedConfig = config;
   }
 
   static Set<String> _decodeScopes(String raw) {
@@ -216,6 +229,13 @@ class AgentConfigStore {
       await SpUtil.putString(_kDeviceSecret, value);
     }
     return value;
+  }
+
+  /// 清除内存中的明文密钥缓存。导入 App 配置备份后必须调用，
+  /// 否则设置页仍会读到导入前的旧 API Key / 远程 Token。
+  static void clearSecretCache() {
+    _memoryKeys.clear();
+    _cachedConfig = null;
   }
 
   static Future<void> _writeSecret(String key, String plain) async {

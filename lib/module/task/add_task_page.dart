@@ -315,7 +315,9 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
       await EasyLoading.dismiss();
       if (!mounted) return;
       if (response.success) {
-        (widget.taskBean?.sId == null) ? "新增成功" : "修改成功".toast();
+        final bool editing =
+            widget.taskBean?.sId != null && widget.taskBean!.sId!.isNotEmpty;
+        (editing ? "修改成功" : "新增成功").toast();
         ref
             .read(
               SingleAccountPageState.ofTaskProvider(context)(
@@ -323,7 +325,8 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
               ),
             )
             .updateBean(context, taskBean);
-        Navigator.of(context).pop();
+        // 编辑：留在本页继续调整；新增：返回列表避免再次提交重复创建
+        if (!editing) Navigator.of(context).pop();
       } else {
         response.message?.toast();
       }

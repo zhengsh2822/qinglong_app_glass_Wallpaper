@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/agent/agent_config.dart';
+import 'package:qinglong_app/agent/agent_llm_options.dart';
 import 'package:qinglong_app/agent/agent_mcp_server.dart';
 import 'package:qinglong_app/agent/agent_protocol.dart';
 import 'package:qinglong_app/agent/agent_session_store.dart';
 import 'package:qinglong_app/agent/agent_tools.dart';
 import 'package:qinglong_app/agent/mcp_client_formats.dart';
+import 'package:qinglong_app/base/commit_button.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/agent_toast.dart';
@@ -16,6 +18,7 @@ import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/selector_card.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/ui/selector_sheet.dart';
 import 'package:qinglong_app/base/ui/scope_picker.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
@@ -55,6 +58,9 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
   String _mcpStyle = 'manual';
   bool _loading = true;
   bool _saving = false;
+
+  /// 模型列表请求进行中：按钮显示「获取中」并禁用重复点击。
+  bool _fetchingModels = false;
 
   final TextEditingController _mcpPortCtrl = TextEditingController(
     text: '9127',
@@ -164,8 +170,151 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     }
     if (!mounted) return;
     setState(() => _saving = false);
+    // 保存后留在当前页：AI 设置项多，用户常需要连续调整；
+    // 退出页面时 AgentPage 会 await 路由返回并 _reload()，配置不会被旧后端沿用。
     AgentToast.show(context, '已保存');
-    Navigator.of(context).pop();
+  }
+
+  /// 用当前填写的 Base URL + API Key 拉取模型列表，选中后回填模型名。
+  /// 只读接口，不写配置；用户点保存才落盘，避免「只是看看」也改配置。
+  Future<void> _fetchModels() async {
+    if (_fetchingModels) return;
+    final String baseUrl = _baseUrl.text.trim();
+    final String apiKey = _apiKey.text.trim();
+    if (baseUrl.isEmpty || apiKey.isEmpty) {
+      AgentToast.show(context, '请先填写 Base URL 和 API Key');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _fetchingModels = true);
+    try {
+      final List<LlmModelOption> models = await fetchLlmModels(
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+        protocol: _llmProtocol,
+      );
+      if (!mounted) return;
+      setState(() => _fetchingModels = false);
+      if (models.isEmpty) {
+        AgentToast.show(context, '接口未返回可用模型');
+        return;
+      }
+      await showSelectorSheet<String>(
+        context: context,
+        title: '选择模型（${models.length}）',
+        selectedValue: _model.text.trim().isEmpty ? null : _model.text.trim(),
+        options: <SelectorOption<String>>[
+          for (final LlmModelOption m in models)
+            SelectorOption<String>(value: m.id, label: m.id, subtitle: m.owner),
+        ],
+        onSelected: (String value) => setState(() => _model.text = value),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _fetchingModels = false);
+      AgentToast.show(context, formatAgentError(e, prefix: '获取模型失败'));
+    }
+  }
+
+  /// temperature 弹窗选档：空串 = 不传该参数（思考型模型需要）。
+  Future<void> _pickTemperature() async {
+    FocusScope.of(context).unfocus();
+    await showSelectorSheet<String>(
+      context: context,
+      title: '选择 temperature（回答随机性）',
+      selectedValue: _temperature.text.trim(),
+      options: <SelectorOption<String>>[
+        for (final LlmTemperaturePreset p in llmTemperaturePresets)
+          SelectorOption<String>(
+            value: p.value,
+            label: p.label,
+            subtitle: p.subtitle,
+          ),
+      ],
+      onSelected: (String value) => setState(() => _temperature.text = value),
+    );
+  }
+
+  /// Base URL 快捷选择：按服务商回填地址，并按名单联动协议。
+  Future<void> _pickBaseUrlPreset() async {
+    FocusScope.of(context).unfocus();
+    final String current = _baseUrl.text.trim();
+    LlmBaseUrlPreset? selected;
+    for (final LlmBaseUrlPreset p in llmBaseUrlPresets) {
+      if (p.url == current && p.protocol == _llmProtocol) {
+        selected = p;
+        break;
+      }
+    }
+    if (selected == null) {
+      for (final LlmBaseUrlPreset p in llmBaseUrlPresets) {
+        if (p.url == current) {
+          selected = p;
+          break;
+        }
+      }
+    }
+    await showSelectorSheet<LlmBaseUrlPreset>(
+      context: context,
+      title: '选择模型服务商',
+      selectedValue: selected,
+      options: <SelectorOption<LlmBaseUrlPreset>>[
+        for (final LlmBaseUrlPreset p in llmBaseUrlPresets)
+          SelectorOption<LlmBaseUrlPreset>(
+            value: p,
+            label: p.name,
+            subtitle: p.subtitle,
+          ),
+      ],
+      onSelected: (LlmBaseUrlPreset p) {
+        final bool protocolChanged = _llmProtocol != p.protocol;
+        setState(() {
+          _baseUrl.text = p.url;
+          _llmProtocol = p.protocol;
+        });
+        AgentToast.show(
+          context,
+          protocolChanged ? '已填入 ${p.name}，协议已切换' : '已填入 ${p.name}',
+        );
+      },
+    );
+  }
+
+  /// 当前协议展示名；协议默认跟着服务商走，只有自定义地址才需要手动改。
+  String get _llmProtocolLabel =>
+      const <String, String>{
+        'openai_chat': 'OpenAI Chat',
+        'openai_responses': 'OpenAI Responses',
+        'anthropic': 'Anthropic Messages',
+      }[_llmProtocol] ??
+      'OpenAI Chat';
+
+  /// 高级选项：手动指定协议（自定义中转地址才需要）。
+  Future<void> _pickLlmProtocol() async {
+    FocusScope.of(context).unfocus();
+    await showSelectorSheet<String>(
+      context: context,
+      title: '手动指定 API 协议',
+      selectedValue: _llmProtocol,
+      options: const <SelectorOption<String>>[
+        SelectorOption<String>(
+          value: 'openai_chat',
+          label: 'OpenAI Chat Completions',
+          subtitle: '绝大多数 OpenAI 兼容服务',
+        ),
+        SelectorOption<String>(
+          value: 'openai_responses',
+          label: 'OpenAI Responses',
+          subtitle: 'OpenAI 及兼容 Responses 的服务',
+        ),
+        SelectorOption<String>(
+          value: 'anthropic',
+          label: 'Anthropic Messages',
+          subtitle: 'Claude、MiMo Anthropic 等',
+        ),
+      ],
+      onSelected: (String value) => setState(() => _llmProtocol = value),
+    );
   }
 
   /// 按监听范围拼端点：局域网模式用本机 IP，PC 端客户端才连得上；
@@ -222,7 +371,15 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
-      appBar: QlAppBar(title: 'AI 设置'),
+      appBar: QlAppBar(
+        title: 'AI 设置',
+        actions: <Widget>[
+          CommitButton(
+            title: _saving ? '保存中…' : '保存',
+            onTap: _save,
+          ),
+        ],
+      ),
       // 键盘避让统一走 KeyboardAvoidingView（main.dart 全局把
       // MediaQuery.viewInsets 归零了，读 MediaQuery 拿不到键盘高度）
       body: KeyboardAvoidingView(child: GlassPageBackground(child:
@@ -258,40 +415,44 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                     ),
                     const SizedBox(height: 20),
                     _sectionTitle('模型（内置档）', titleColor),
-                    _sectionTitle('API 协议', titleColor),
-                    GlassCard(
-                      padding: EdgeInsets.zero,
-                      child: SelectorCard(
-                        title:
-                            const <String, String>{
-                              'openai_chat': 'OpenAI Chat Completions',
-                              'anthropic': 'Anthropic Messages',
-                              'openai_responses': 'OpenAI Responses',
-                            }[_llmProtocol] ??
-                            'OpenAI Chat Completions',
-                        subtitle: '模型 API 协议',
-                        items: <SelectorCardItem>[
-                          for (final e
-                              in const <String, String>{
-                                'openai_chat': 'OpenAI Chat Completions',
-                                'anthropic': 'Anthropic Messages',
-                                'openai_responses': 'OpenAI Responses',
-                              }.entries)
-                            SelectorCardItem(
-                              title: e.value,
-                              selected: _llmProtocol == e.key,
-                              onTap: () => setState(() => _llmProtocol = e.key),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
                     _field(
                       _baseUrl,
                       'Base URL',
                       'https://your-api-host/v1',
                       titleColor,
                       descColor,
+                      action: _actionButton(
+                        text: '选择',
+                        loading: false,
+                        accent: accent,
+                        onTap: _pickBaseUrlPreset,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              '协议：$_llmProtocolLabel（按服务商自动识别）',
+                              style: TextStyle(fontSize: 12, color: descColor),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: _pickLlmProtocol,
+                            child: Text(
+                              '修改',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight(
+                                  ref.watch(textWeightProvider),
+                                ),
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     _field(
                       _apiKey,
@@ -301,14 +462,33 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
                       descColor,
                       obscure: true,
                     ),
-                    _field(_model, '模型名', '模型名', titleColor, descColor),
+                    _field(
+                      _model,
+                      '模型名',
+                      '模型名',
+                      titleColor,
+                      descColor,
+                      action: _actionButton(
+                        text: '获取',
+                        loading: _fetchingModels,
+                        accent: accent,
+                        onTap: _fetchModels,
+                      ),
+                    ),
                     _field(
                       _temperature,
-                      'temperature（留空则不传）',
-                      'MiMo 思考模式等不支持自定义值，留空即可',
+                      'temperature',
+                      '留空则不传；不确定就留空',
                       titleColor,
                       descColor,
                       number: true,
+                      helper: '控制回答的随机程度：越低越固定，越高越多样；管理青龙任务建议 0 或 0.2。',
+                      action: _actionButton(
+                        text: '选择',
+                        loading: false,
+                        accent: accent,
+                        onTap: _pickTemperature,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     _sectionTitle('远程服务（自建 / KSU Core）', titleColor),
@@ -614,14 +794,16 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
     Color descColor, {
     bool obscure = false,
     bool number = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: G2TextField(
+    Widget? action,
+    String? helper,
+  }) {
+    final Widget input = G2TextField(
       controller: controller,
       obscureText: obscure,
       keyboardType: number ? TextInputType.number : null,
       style: TextStyle(color: titleColor),
-      labelText: label,
+      // 带操作按钮时标题由外层标签行渲染，保证按钮与标题同一基线
+      labelText: action == null ? label : null,
       labelStyle: TextStyle(fontSize: 12, color: descColor),
       hintText: hint,
       hintStyle: TextStyle(fontSize: 12, color: descColor),
@@ -629,6 +811,92 @@ class _AgentSettingsPageState extends ConsumerState<AgentSettingsPage> {
       borderColor: descColor.withValues(alpha: 0.3),
       focusColor: titleColor,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    );
+    final Widget field = helper == null
+        ? input
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              input,
+              const SizedBox(height: 5),
+              Text(
+                helper,
+                style: TextStyle(fontSize: 11, height: 1.35, color: descColor),
+              ),
+            ],
+          );
+    if (action == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: field,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: descColor),
+                ),
+              ),
+              action,
+            ],
+          ),
+          const SizedBox(height: 6),
+          field,
+        ],
+      ),
+    );
+  }
+
+  /// 字段标题右侧的小胶囊操作按钮（获取模型 / 选择 temperature）。
+  Widget _actionButton({
+    required String text,
+    required bool loading,
+    required Color accent,
+    required VoidCallback onTap,
+  }) => GestureDetector(
+    onTap: loading ? null : onTap,
+    behavior: HitTestBehavior.opaque,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: ShapeDecoration(
+        color: accent.withValues(alpha: 0.10),
+        shape: appCornerBorder(
+          radius: 10,
+          side: BorderSide(color: accent.withValues(alpha: 0.35)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (loading) ...<Widget>[
+            SizedBox(
+              width: 11,
+              height: 11,
+              child: CircularProgressIndicator(strokeWidth: 1.6, color: accent),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            loading ? '获取中' : text,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight(ref.watch(textWeightProvider)),
+              color: accent,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 

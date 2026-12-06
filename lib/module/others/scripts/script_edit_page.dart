@@ -187,7 +187,7 @@ class _ScriptEditPageState extends ConsumerState<ScriptEditPage> {
           FocusManager.instance.primaryFocus?.unfocus();
 
           if (preResult == result) {
-            Navigator.of(context).pop();
+            Navigator.of(context).pop(result);
           } else {
             _showExitConfirm(isCyber);
           }
@@ -270,10 +270,11 @@ class _ScriptEditPageState extends ConsumerState<ScriptEditPage> {
                 await EasyLoading.show(status: " 提交中");
                 if (!context.mounted) return;
                 final api = SingleAccountPageState.ofApi(context);
+                final String submitted = result;
                 HttpResponse<NullResponse> response = await api.updateScript(
                   widget.title,
                   widget.path,
-                  result,
+                  submitted,
                 );
                 // 2.23.0+：文件或新内容超出历史记录范围（>1 MiB / 非 UTF-8 文本）时，
                 // 面板返回 413 + historyUnavailable + currentHash；
@@ -297,7 +298,7 @@ class _ScriptEditPageState extends ConsumerState<ScriptEditPage> {
                   response = await api.updateScript(
                     widget.title,
                     widget.path,
-                    result,
+                    submitted,
                     skipHistory: true,
                     expectedHash: currentHash,
                   );
@@ -306,7 +307,8 @@ class _ScriptEditPageState extends ConsumerState<ScriptEditPage> {
                 if (!context.mounted) return;
                 if (response.success) {
                   "提交成功".toast();
-                  Navigator.of(context).pop(result);
+                  // 保存后留在本页；同步退出确认基准，避免再次返回时误报未提交
+                  setState(() => preResult = submitted);
                 } else {
                   (response.message ?? "").toast();
                 }

@@ -15,6 +15,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// 迁移包开关：release 编译但用 debug（旧）签名，给早先装过 debug 签名包的用户覆盖安装，
+// 避免 INSTALL_FAILED_UPDATE_INCOMPATIBLE。默认关闭，普通 release 一律用 release 签名。
+// 开启方式：环境变量 ORG_GRADLE_PROJECT_legacyDebugSign=true 或 -PlegacyDebugSign=true
+val legacyDebugSign =
+    (project.findProperty("legacyDebugSign") as String?)?.toBoolean() == true
+
 android {
     namespace = "com.qlapp.qinglong_app"
     // permission_handler_android 已要求 compileSdk 37（本机 SDK 已装 android-37）
@@ -58,7 +64,10 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig =
-                if (keystorePropertiesFile.exists()) {
+                if (legacyDebugSign) {
+                    // 迁移包：保持旧 debug 签名，让旧用户能覆盖安装
+                    signingConfigs.getByName("debug")
+                } else if (keystorePropertiesFile.exists()) {
                     signingConfigs.getByName("release")
                 } else {
                     signingConfigs.getByName("debug")

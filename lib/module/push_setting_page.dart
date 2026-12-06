@@ -411,7 +411,7 @@ class _PushSettingPageState extends ConsumerState<PushSettingPage> {
       if (!mounted) return;
       if (response.success) {
         "设置成功".toast();
-        Navigator.of(context).pop();
+        // 设置类页面保存后留在本页，方便连续调整，不强制返回
       } else {
         response.message?.toast();
       }
@@ -439,7 +439,7 @@ class _PushSettingPageState extends ConsumerState<PushSettingPage> {
     if (!mounted) return;
     if (response.success) {
       "设置成功".toast();
-      Navigator.of(context).pop();
+      // 设置类页面保存后留在本页，不强制返回
     } else {
       response.message?.toast();
     }

@@ -93,15 +93,14 @@ class _TaskDetailPageState extends ConsumerState<SubscribeDetailPage>
                         )
                         .then((value) {
                           if (!context.mounted) return;
-                          if (value != null && value == true) {
-                            ref
-                                .read(
-                                  SingleAccountPageState.ofSubscribeProvider(
-                                    context,
-                                  )(getProviderName(context)),
-                                )
-                                .loadData(context);
-                          }
+                          // 编辑页保存后可能留在本页，返回时未必带结果：无条件刷新
+                          ref
+                              .read(
+                                SingleAccountPageState.ofSubscribeProvider(
+                                  context,
+                                )(getProviderName(context)),
+                              )
+                              .loadData(context);
                         });
                   },
                 ),

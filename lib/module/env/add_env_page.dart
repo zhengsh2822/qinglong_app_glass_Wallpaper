@@ -213,8 +213,13 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
       await EasyLoading.dismiss();
       if (!mounted) return;
       if (response.success) {
-        (envBean.sId == null || envBean.sId!.isEmpty) ? "新增成功" : "修改成功${envBean.status == 1?",并自动启用":""}".toast();
-        Navigator.of(context).pop();
+        final bool editing = envBean.sId != null && envBean.sId!.isNotEmpty;
+        (editing
+                ? "修改成功${envBean.status == 1 ? ",并自动启用" : ""}"
+                : "新增成功")
+            .toast();
+        // 编辑：留在本页继续调整；新增：接口不返回新记录 ID，返回列表避免重复新增
+        if (!editing) Navigator.of(context).pop();
       } else {
         (response.message ?? "").toast();
       }

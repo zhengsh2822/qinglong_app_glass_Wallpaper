@@ -130,9 +130,13 @@ class _ScriptDetailPageState extends ConsumerState<ScriptDetailPage>
                 },
               )
               .then((value) {
+                if (!mounted) return;
                 if (value != null) {
                   content = value.toString();
                   setState(() {});
+                } else {
+                  // 编辑页保存后留在本页，返回时可能不带内容：重新拉取避免旧代码
+                  loadData();
                 }
               });
         },

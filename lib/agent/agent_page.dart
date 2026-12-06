@@ -90,6 +90,9 @@ class _AgentPageState extends ConsumerState<AgentPage>
   /// 当前账号的面板主机，参与会话 key（同槽位换面板不串记录）
   String _accountHost = '';
 
+  /// 首帧同步预载使用的会话 key：后端初始化完成后据此判断是否需要重读
+  String? _preloadedKey;
+
   /// 账号槽位只解析一次（didChangeDependencies 可能被多次调用）
   bool _slotResolved = false;
   bool _busy = false;
@@ -177,6 +180,9 @@ class _AgentPageState extends ConsumerState<AgentPage>
         slot?.index ??
         MultiAccountPageState.currentAccountIndex;
     _accountHost = AgentCapabilityService.accountHost(_accountIndex);
+    // 先在首帧同步填好会话记录，再初始化后端：API Key 解密（PBKDF2）较慢，
+    // 若等配置加载完再读会话，进入页面会先空白一下再闪出记录。
+    _preloadSessionSync();
     _initBackend();
   }
 
@@ -285,19 +291,69 @@ class _AgentPageState extends ConsumerState<AgentPage>
       _backend = backend;
       _ready = true;
     });
-    // 等恢复完成再允许保存，避免「先写空、后恢复」把历史覆盖掉。
-    await _restoreSession(backend);
+
+    final int epoch = _sessionEpoch;
+    final String key = _effectiveSessionKey;
+    // 首帧同步预载可能因「存储档位与实际后端不一致」而读错 key：
+    // 不一致时按真实 key 重读；预载为空时再补一次异步读取。
+    if (key != _preloadedKey) {
+      await _restoreEntries(key, epoch, replace: true);
+    } else if (_entries.isEmpty) {
+      await _restoreEntries(key, epoch);
+    } else {
+      setState(() => _restoring = false);
+    }
+    if (!mounted || _backend != backend || epoch != _sessionEpoch) return;
+    _scrollToBottom(force: true);
+    // 模型上下文（完整历史）后台恢复；发送前会 await，通常此时已完成
+    _historyReady = _restoreHistory(backend, key);
     unawaited(_detectCapabilities(backend, index));
   }
 
-  Future<void> _restoreSession(AgentBackend backend) async {
-    final key = _effectiveSessionKey;
+  /// 首帧同步预载最近会话：后端档位可同步读取，不需要等 API Key 解密。
+  /// 没有记录时不在这里下结论，保持 _restoring 交给异步恢复显示空态。
+  void _preloadSessionSync() {
+    final String key = AgentSessionStore.keyFor(
+      AgentConfigStore.backendTypeSync.label,
+      _accountIndex,
+      host: _accountHost,
+    );
+    _preloadedKey = key;
+    final AgentSessionWindow win = AgentSessionStore.loadRecentSync(
+      key,
+      limit: _pageSize,
+    );
+    if (win.entries.isEmpty) return;
+    final List<_ChatEntry> parsed = <_ChatEntry>[];
+    for (final e in win.entries) {
+      parsed.add(_ChatEntry.fromJson(e));
+    }
+    _entries.addAll(parsed);
+    _windowStart = win.startIndex;
+    _persistedCount = win.total;
+    _restoring = false;
+  }
+
+  /// 只恢复消息列表（不依赖后端实例），供预载与真实 key 校正复用。
+  Future<void> _restoreEntries(
+    String key,
+    int epoch, {
+    bool replace = false,
+  }) async {
     // 按块读盘：只解最近 _pageSize 条，内存不加载整段会话
     final AgentSessionWindow win = await AgentSessionStore.loadRecent(
       key,
       limit: _pageSize,
     );
-    if (!mounted || _backend != backend) return;
+    if (!mounted || epoch != _sessionEpoch) return;
+    if (replace && _entries.isNotEmpty) {
+      // 预载到了错误档位的会话：丢弃，避免串记录
+      setState(() {
+        _entries.clear();
+        _windowStart = 0;
+        _persistedCount = 0;
+      });
+    }
     // 只在页面上还没有消息时才填充，避免把用户刚发的消息覆盖掉
     if (_entries.isEmpty) {
       final List<_ChatEntry> parsed = <_ChatEntry>[];
@@ -313,10 +369,6 @@ class _AgentPageState extends ConsumerState<AgentPage>
     } else {
       setState(() => _restoring = false);
     }
-    // 恢复完成：反向列表首帧直接停在底部，不做滚动动画
-    _scrollToBottom(force: true);
-    // 模型上下文（完整历史）后台恢复；发送前会 await，通常此时已完成
-    _historyReady = _restoreHistory(backend, key);
   }
 
   /// 后台恢复内置后端的完整对话历史（按块读盘 + 大 JSON 后台解码）
