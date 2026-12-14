@@ -52,146 +52,136 @@ Future<void> showSelectorSheet<T>({
   // 弹窗字重跟随全局粗细调节（弹窗为瞬时场景，打开时读取一次）
   final FontWeight fw = FontWeight(container.read(textWeightProvider));
   final Color accent = isCyber ? CyberColors.cyan : AppleColors.accent;
-  final Color dividerColor =
-      isCyber ? const Color(0x22FFFFFF) : const Color(0xFFE5E5EA);
+  final Color dividerColor = isCyber
+      ? const Color(0x22FFFFFF)
+      : const Color(0xFFE5E5EA);
 
   await showSpringSheet<void>(
     context: context,
     builder: (ctx) {
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: GlowSheetContainer(
-            isCyber: isCyber,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const DragHandle(isCyber: true),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 16,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: fw,
-                            color:
-                                isCyber
-                                    ? CyberColors.cyan
-                                    : AppleColors.textPrimary,
-                            fontFamily: 'MiSans',
-                          ),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => Navigator.of(ctx).pop(),
-                        child: Icon(
-                          CupertinoIcons.xmark_circle_fill,
-                          size: 22,
-                          color:
-                              isCyber
-                                  ? CyberColors.titleWhite.withValues(
-                                    alpha: 0.5,
-                                  )
-                                  : Colors.black.withValues(alpha: 0.3),
-                        ),
-                      ),
-                    ],
-                  ),
+      return SpringSheetBody(
+        child: GlowSheetContainer(
+          isCyber: isCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const DragHandle(isCyber: true),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 16,
                 ),
-                Divider(height: 0.5, color: dividerColor),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.55,
-                  ),
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    itemCount: options.length,
-                    itemBuilder: (context, index) {
-                      final option = options[index];
-                      final selected = option.value == selectedValue;
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          onSelected(option.value);
-                        },
-                        child: Container(
-                          color:
-                              selected
-                                  ? accent.withValues(alpha: 0.08)
-                                  : Colors.transparent,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 14,
-                            horizontal: 16,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: fw,
+                          color: isCyber
+                              ? CyberColors.cyan
+                              : AppleColors.textPrimary,
+                          fontFamily: 'MiSans',
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.of(ctx).pop(),
+                      child: Icon(
+                        CupertinoIcons.xmark_circle_fill,
+                        size: 22,
+                        color: isCyber
+                            ? CyberColors.titleWhite.withValues(alpha: 0.5)
+                            : Colors.black.withValues(alpha: 0.3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 0.5, color: dividerColor),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.55,
+                ),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  itemCount: options.length,
+                  itemBuilder: (context, index) {
+                    final option = options[index];
+                    final selected = option.value == selectedValue;
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        onSelected(option.value);
+                      },
+                      child: Container(
+                        color: selected
+                            ? accent.withValues(alpha: 0.08)
+                            : Colors.transparent,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                          horizontal: 16,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: fw,
+                                      color: selected
+                                          ? accent
+                                          : (isCyber
+                                                ? CyberColors.titleWhite
+                                                : AppleColors.textPrimary),
+                                      fontFamily: 'MiSans',
+                                    ),
+                                  ),
+                                  if (option.subtitle != null) ...[
+                                    const SizedBox(height: 2),
                                     Text(
-                                      option.label,
+                                      option.subtitle!,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: fw,
-                                        color:
-                                            selected
-                                                ? accent
-                                                : (isCyber
-                                                    ? CyberColors.titleWhite
-                                                    : AppleColors.textPrimary),
+                                        fontSize: 12,
+                                        color: isCyber
+                                            ? CyberColors.descColor
+                                            : AppleColors.textSecondary,
                                         fontFamily: 'MiSans',
                                       ),
                                     ),
-                                    if (option.subtitle != null) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        option.subtitle!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color:
-                                              isCyber
-                                                  ? CyberColors.descColor
-                                                  : AppleColors.textSecondary,
-                                          fontFamily: 'MiSans',
-                                        ),
-                                      ),
-                                    ],
                                   ],
-                                ),
+                                ],
                               ),
-                              if (selected)
-                                Icon(
-                                  CupertinoIcons.checkmark_alt,
-                                  size: 18,
-                                  color: accent,
-                                ),
-                            ],
-                          ),
+                            ),
+                            if (selected)
+                              Icon(
+                                CupertinoIcons.checkmark_alt,
+                                size: 18,
+                                color: accent,
+                              ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -241,10 +231,9 @@ class SelectorFieldCard extends ConsumerWidget {
                   fontSize: 14,
                   fontWeight: fw,
                   // 选择器当前显示值：非空时跟随主字体色，空值占位跟随次字体色
-                  color:
-                      currentValue.isEmpty
-                          ? ref.watch(themeProvider).themeColor.descColor()
-                          : ref.watch(themeProvider).themeColor.titleColor(),
+                  color: currentValue.isEmpty
+                      ? ref.watch(themeProvider).themeColor.descColor()
+                      : ref.watch(themeProvider).themeColor.titleColor(),
                   fontFamily: 'MiSans',
                 ),
               ),

@@ -63,6 +63,64 @@ class SpringSheetSpec {
   static const double barrierOpacity = 0.45;
 }
 
+/// 底部安全区封顶（底部弹层 / 底部悬浮导航共用同一规则）
+///
+/// 原始 inset：iOS home indicator 34pt、Android 手势条约 20dp、三键导航 48dp。
+/// 若全额避让再叠 12 的视觉留白，iOS 底部空白会到 46pt（Android 32dp），
+/// 弹层整体"悬空"，用户反馈的"底部留白过高"就是这里。
+///
+/// 规则：≤ 26 原样返回（Android 手势条不受影响）；> 26 削减 14，地板 22。
+/// 22pt 时弹层卡片底边距屏幕底 = 22 + 12 = 34pt，home indicator 正好落在
+/// 留白内不会压住卡片；三键导航 48dp 削后 34dp，也不会压到虚拟按键。
+double cappedBottomInset(double raw) {
+  if (raw <= 26) return raw;
+  final double reduced = raw - 14;
+  return reduced < 22 ? 22 : reduced;
+}
+
+/// 当前设备的弹层底部安全区（已封顶）
+double springSheetBottomInset(BuildContext context) =>
+    cappedBottomInset(MediaQuery.paddingOf(context).bottom);
+
+/// 底部弹层统一外壳
+///
+/// 替代各弹层重复的 `SafeArea(top: false) + Padding(fromLTRB(12, 0, 12, 12))`：
+/// - 左右：设计留白 + 系统安全区（横屏刘海机型）
+/// - 底部：设计留白 + 封顶后的安全区（[cappedBottomInset]）
+///
+/// 弹层内容只要 `builder: (ctx) => SpringSheetBody(child: GlowSheetContainer(...))`
+/// 即可，不要再各自套 SafeArea —— 直接 SafeArea 会在 iOS 上留出 34+12=46pt。
+class SpringSheetBody extends StatelessWidget {
+  const SpringSheetBody({
+    super.key,
+    required this.child,
+    this.horizontal = 12,
+    this.bottom = 12,
+  });
+
+  final Widget child;
+
+  /// 左右设计留白（不含系统安全区）
+  final double horizontal;
+
+  /// 底部设计留白（不含系统安全区）
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        horizontal + safe.left,
+        0,
+        horizontal + safe.right,
+        bottom + cappedBottomInset(safe.bottom),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// 打开底部弹层（弹簧回弹版）
 ///
 /// 与 `showModalBottomSheet` 用法一致，但：
@@ -113,8 +171,8 @@ class SpringSheetTrailing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _SpringSheetScope? scope =
-        context.dependOnInheritedWidgetOfExactType<_SpringSheetScope>();
+    final _SpringSheetScope? scope = context
+        .dependOnInheritedWidgetOfExactType<_SpringSheetScope>();
     if (scope == null) return child;
     return ValueListenableBuilder<double>(
       valueListenable: scope.trailingDelta,

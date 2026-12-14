@@ -32,14 +32,15 @@ class CupertinoSheer extends ConsumerWidget {
     final bool isCyber = ref.read(themeProvider).themeMode == modeCyber;
     // 提示色统一走 primaryColor（赛博模式下返回 cyan），参与主题切换颜色过渡
     final Color accent = ref.watch(themeProvider).primaryColor;
-    final Color textColor =
-        isCyber ? CyberColors.titleWhite : const Color(0xFF1A1A1A);
-    final Color dividerColor =
-        isCyber ? const Color(0x22FFFFFF) : const Color(0xFFE5E5EA);
-    final Color actionColor =
-        danger
-            ? (isCyber ? CyberColors.neonRed : const Color(0xFFFF3B30))
-            : accent;
+    final Color textColor = isCyber
+        ? CyberColors.titleWhite
+        : const Color(0xFF1A1A1A);
+    final Color dividerColor = isCyber
+        ? const Color(0x22FFFFFF)
+        : const Color(0xFFE5E5EA);
+    final Color actionColor = danger
+        ? (isCyber ? CyberColors.neonRed : const Color(0xFFFF3B30))
+        : accent;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -117,71 +118,69 @@ Widget _buildSheet(
 }) {
   // 过滤出操作项（兼容旧 addDivider() 调用，弹层自动在项之间加对称分隔线）
   final List<CupertinoSheer> items = list.whereType<CupertinoSheer>().toList();
-  final Color textColor =
-      isCyber ? CyberColors.titleWhite : const Color(0xFF1A1A1A);
-  final Color dividerColor =
-      isCyber ? const Color(0x22FFFFFF) : const Color(0xFFE5E5EA);
+  final Color textColor = isCyber
+      ? CyberColors.titleWhite
+      : const Color(0xFF1A1A1A);
+  final Color dividerColor = isCyber
+      ? const Color(0x22FFFFFF)
+      : const Color(0xFFE5E5EA);
   // 弹层内所有文案跟随全局字体粗细（与 CupertinoSheer 操作项一致）
   final FontWeight globalFw = FontWeight(
     ProviderScope.containerOf(context).read(textWeightProvider),
   );
 
-  return SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 主列表
-          GlowSheetContainer(
-            isCyber: isCyber,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DragHandle(isCyber: isCyber),
-                Divider(height: 0.5, color: dividerColor),
-                ...items.asMap().entries.map((entry) {
-                  final int index = entry.key;
-                  final CupertinoSheer item = entry.value;
-                  return CupertinoSheer(
-                    title: item.title,
-                    onTap: item.onTap,
-                    danger: item.danger,
-                    showDivider: index != items.length - 1,
-                  );
-                }),
-              ],
-            ),
+  return SpringSheetBody(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 主列表
+        GlowSheetContainer(
+          isCyber: isCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DragHandle(isCyber: isCyber),
+              Divider(height: 0.5, color: dividerColor),
+              ...items.asMap().entries.map((entry) {
+                final int index = entry.key;
+                final CupertinoSheer item = entry.value;
+                return CupertinoSheer(
+                  title: item.title,
+                  onTap: item.onTap,
+                  danger: item.danger,
+                  showDivider: index != items.length - 1,
+                );
+              }),
+            ],
           ),
-          const SizedBox(height: 10),
-          // 取消按钮（独立胶囊，与列表分离）；SpringSheetTrailing 让它比主卡片略滞后
-          SpringSheetTrailing(
-            child: GlowSheetContainer(
-              isCyber: isCyber,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    height: 50,
-                    alignment: Alignment.center,
-                    child: Text(
-                      '取消',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: globalFw,
-                        color: textColor,
-                      ),
+        ),
+        const SizedBox(height: 10),
+        // 取消按钮（独立胶囊，与列表分离）；SpringSheetTrailing 让它比主卡片略滞后
+        SpringSheetTrailing(
+          child: GlowSheetContainer(
+            isCyber: isCyber,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  height: 50,
+                  alignment: Alignment.center,
+                  child: Text(
+                    '取消',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: globalFw,
+                      color: textColor,
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

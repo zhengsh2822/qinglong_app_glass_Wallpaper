@@ -313,48 +313,64 @@ Future<bool?> showConfirmDialog(
         onBarrierTap: () => Navigator.of(context).pop(false),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: theme.titleColor,
-                  fontSize: 17,
-                  // 标题跟随全局字体粗细（弹窗卡片统一）
-                  fontWeight: FontWeight(
-                    ProviderScope.containerOf(context).read(textWeightProvider),
-                  ),
-                  letterSpacing: 0.3,
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (contentWidget != null)
-                contentWidget
-              else
+          // 整卡限高：正文再长也不会把卡片顶出屏幕，底部按钮始终可点
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
                 Text(
-                  content ?? '',
+                  title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: theme.contentColor,
-                    fontSize: 14,
-                    height: 1.5,
-                    letterSpacing: 0.2,
+                    color: theme.titleColor,
+                    fontSize: 17,
+                    // 标题跟随全局字体粗细（弹窗卡片统一）
+                    fontWeight: FontWeight(
+                      ProviderScope.containerOf(
+                        context,
+                      ).read(textWeightProvider),
+                    ),
+                    letterSpacing: 0.3,
                   ),
                 ),
-              const SizedBox(height: 24),
-              _buildDialogButtons(
-                theme: theme,
-                isCyber: isCyber,
-                cancelLabel: cancelLabel,
-                confirmLabel: confirmLabel,
-                danger: danger,
-                onCancel: () => Navigator.of(context).pop(false),
-                onConfirm: () => Navigator.of(context).pop(true),
-              ),
-            ],
+                const SizedBox(height: 20),
+                // 正文用 Flexible 吃掉剩余高度，超长时在卡内滚动
+                // （版本更新日志等长文本不会再撑破卡片、把按钮顶到视口外）
+                if (contentWidget != null)
+                  Flexible(child: contentWidget)
+                else
+                  Flexible(
+                    child: SingleChildScrollView(
+                      // 关闭系统越界光效，与项目其他弹层滚动行为保持一致
+                      physics: const ClampingScrollPhysics(),
+                      child: Text(
+                        content ?? '',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: theme.contentColor,
+                          fontSize: 14,
+                          height: 1.5,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                _buildDialogButtons(
+                  theme: theme,
+                  isCyber: isCyber,
+                  cancelLabel: cancelLabel,
+                  confirmLabel: confirmLabel,
+                  danger: danger,
+                  onCancel: () => Navigator.of(context).pop(false),
+                  onConfirm: () => Navigator.of(context).pop(true),
+                ),
+              ],
+            ),
           ),
         ),
       );

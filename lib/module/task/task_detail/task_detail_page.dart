@@ -310,9 +310,8 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage>
                             ),
                             const SizedBox(width: 30),
                             const Spacer(),
-                            CupertinoSwitch(
-                              activeTrackColor:
-                                  ref.watch(themeProvider).primaryColor,
+                            // 与系统设置页统一：Material 开关（主题色驱动）
+                            Switch(
                               value: isPin,
                               onChanged: (v) {
                                 pinTask(v);

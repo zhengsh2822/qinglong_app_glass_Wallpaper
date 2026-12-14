@@ -116,17 +116,15 @@ Base64ImageLine? tryExtractBase64Image(String line) {
   if (m != null) {
     return Base64ImageLine(
       base64: m.group(2)!,
-      mime: m.group(1)!.toLowerCase().contains('jp') ? 'image/jpeg' : 'image/png',
+      mime: m.group(1)!.toLowerCase().contains('jp')
+          ? 'image/jpeg'
+          : 'image/png',
       raw: line,
     );
   }
   final m2 = _taggedBase64Re.firstMatch(line);
   if (m2 != null) {
-    return Base64ImageLine(
-      base64: m2.group(1)!,
-      mime: 'image/png',
-      raw: line,
-    );
+    return Base64ImageLine(base64: m2.group(1)!, mime: 'image/png', raw: line);
   }
   return null;
 }
@@ -230,14 +228,13 @@ class _ImagePathCardState extends ConsumerState<_ImagePathCard> {
     // 统一走弹簧弹层，与全 App 其它底部弹层手感一致
     showSpringSheet<void>(
       context: context,
-      builder:
-          (_) => Material(
-            type: MaterialType.transparency,
-            child: _PathActionSheet(
-              path: widget.path,
-              accountIndex: widget.accountIndex,
-            ),
-          ),
+      builder: (_) => Material(
+        type: MaterialType.transparency,
+        child: _PathActionSheet(
+          path: widget.path,
+          accountIndex: widget.accountIndex,
+        ),
+      ),
     );
   }
 
@@ -283,11 +280,7 @@ class _ImagePathCardState extends ConsumerState<_ImagePathCard> {
                       width: 0.5,
                     ),
                   ),
-                  child: Icon(
-                    CupertinoIcons.photo,
-                    size: 20,
-                    color: textColor,
-                  ),
+                  child: Icon(CupertinoIcons.photo, size: 20, color: textColor),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -307,9 +300,7 @@ class _ImagePathCardState extends ConsumerState<_ImagePathCard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _prefix.isNotEmpty
-                            ? '$_prefix · 长按选择操作'
-                            : '长按选择操作',
+                        _prefix.isNotEmpty ? '$_prefix · 长按选择操作' : '长按选择操作',
                         style: TextStyle(color: dimColor, fontSize: 11),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -317,11 +308,7 @@ class _ImagePathCardState extends ConsumerState<_ImagePathCard> {
                     ],
                   ),
                 ),
-                Icon(
-                  CupertinoIcons.chevron_right,
-                  color: dimColor,
-                  size: 16,
-                ),
+                Icon(CupertinoIcons.chevron_right, color: dimColor, size: 16),
               ],
             ),
           ),
@@ -353,8 +340,9 @@ class _PathActionSheetState extends ConsumerState<_PathActionSheet> {
       // POST /scripts/download 需要 filename + scripts 相对子目录，先归一化
       final p = widget.path.replaceAll('\\', '/');
       final idx = p.lastIndexOf('/');
-      final filename =
-          (idx >= 0 && idx < p.length - 1) ? p.substring(idx + 1) : p;
+      final filename = (idx >= 0 && idx < p.length - 1)
+          ? p.substring(idx + 1)
+          : p;
       var dir = idx >= 0 ? p.substring(0, idx) : '';
       const serverPrefixes = [
         '/ql/data/scripts/',
@@ -385,10 +373,8 @@ class _PathActionSheetState extends ConsumerState<_PathActionSheet> {
           PageRouteBuilder(
             opaque: false,
             barrierColor: Colors.black87,
-            pageBuilder: (_, __, ___) => LogImagePreviewPage(
-              path: widget.path,
-              bytes: bytes,
-            ),
+            pageBuilder: (_, __, ___) =>
+                LogImagePreviewPage(path: widget.path, bytes: bytes),
           ),
         );
       } else {
@@ -447,53 +433,50 @@ class _PathActionSheetState extends ConsumerState<_PathActionSheet> {
     final theme = ref.watch(themeProvider);
     final bool isCyber = theme.themeMode == modeCyber;
     final Color descColor = theme.themeColor.descColor();
-    final Color dividerColor =
-        isCyber ? const Color(0x22FFFFFF) : const Color(0xFFE5E5EA);
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: GlowSheetContainer(
-          isCyber: isCyber,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DragHandle(isCyber: isCyber),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '选择操作',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight(ref.watch(textWeightProvider)),
-                        color: theme.themeColor.titleColor(),
-                      ),
+    final Color dividerColor = isCyber
+        ? const Color(0x22FFFFFF)
+        : const Color(0xFFE5E5EA);
+    return SpringSheetBody(
+      child: GlowSheetContainer(
+        isCyber: isCyber,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DragHandle(isCyber: isCyber),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '选择操作',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight(ref.watch(textWeightProvider)),
+                      color: theme.themeColor.titleColor(),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.path,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: descColor),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.path,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: descColor),
+                  ),
+                ],
               ),
-              Divider(height: 0.5, color: dividerColor),
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: CupertinoActivityIndicator(),
-                )
-              else
-                _actionRow('尝试拉取图片', _onTapFetch, dividerColor),
-              _actionRow('复制路径', _onTapCopy, dividerColor),
-              const SizedBox(height: 4),
-            ],
-          ),
+            ),
+            Divider(height: 0.5, color: dividerColor),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: CupertinoActivityIndicator(),
+              )
+            else
+              _actionRow('尝试拉取图片', _onTapFetch, dividerColor),
+            _actionRow('复制路径', _onTapCopy, dividerColor),
+            const SizedBox(height: 4),
+          ],
         ),
       ),
     );
@@ -607,7 +590,11 @@ class _Base64ImageCardState extends State<_Base64ImageCard> {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: _bytes != null
-                      ? Image.memory(_bytes!, fit: BoxFit.cover, gaplessPlayback: true)
+                      ? Image.memory(
+                          _bytes!,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                        )
                       : Center(
                           child: Icon(
                             _error != null
@@ -683,9 +670,8 @@ class _AsciiArtCard extends StatelessWidget {
               PageRouteBuilder(
                 opaque: false,
                 barrierColor: Colors.black87,
-                pageBuilder: (_, __, ___) => LogAsciiArtPreviewPage(
-                  lines: line.lines,
-                ),
+                pageBuilder: (_, __, ___) =>
+                    LogAsciiArtPreviewPage(lines: line.lines),
               ),
             );
           },

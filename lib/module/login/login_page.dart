@@ -32,6 +32,7 @@ import 'package:qinglong_app/utils/utils.dart';
 import 'package:flip_card/flip_card.dart';
 
 import '../others/change_account_page.dart';
+
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -76,11 +77,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (SingleAccountPageState.ofUserInfo(context).userName != null &&
           SingleAccountPageState.ofUserInfo(context).userName!.isNotEmpty) {
         if (SingleAccountPageState.ofUserInfo(context).useSecretLogined) {
-          _cIdController.text =
-              SingleAccountPageState.ofUserInfo(context).userName!;
+          _cIdController.text = SingleAccountPageState.ofUserInfo(context)
+              .userName!;
         } else {
-          _userNameController.text =
-              SingleAccountPageState.ofUserInfo(context).userName!;
+          _userNameController.text = SingleAccountPageState.ofUserInfo(context)
+              .userName!;
         }
         rememberPassword = true;
       } else {
@@ -89,18 +90,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (SingleAccountPageState.ofUserInfo(context).passWord != null &&
           SingleAccountPageState.ofUserInfo(context).passWord!.isNotEmpty) {
         if (SingleAccountPageState.ofUserInfo(context).useSecretLogined) {
-          _cSecretController.text =
-              SingleAccountPageState.ofUserInfo(context).passWord!;
+          _cSecretController.text = SingleAccountPageState.ofUserInfo(context)
+              .passWord!;
         } else {
-          _passwordController.text =
-              SingleAccountPageState.ofUserInfo(context).passWord!;
+          _passwordController.text = SingleAccountPageState.ofUserInfo(context)
+              .passWord!;
         }
       }
 
       if (SingleAccountPageState.ofUserInfo(context).rawAlias != null &&
           SingleAccountPageState.ofUserInfo(context).rawAlias!.isNotEmpty) {
-        _aliasController.text =
-            SingleAccountPageState.ofUserInfo(context).rawAlias!;
+        _aliasController.text = SingleAccountPageState.ofUserInfo(context)
+            .rawAlias!;
       }
     }
     // 监听输入变化以刷新登录按钮可用状态
@@ -150,67 +151,73 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     Widget scaffold = Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: Colors.transparent,
-      body: KeyboardAvoidingView(child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value:
-            isCyber
-                ? SystemUiOverlayStyle.light
-                : (ref.watch(themeProvider).themeMode == modeDark
+      body: KeyboardAvoidingView(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: isCyber
+              ? SystemUiOverlayStyle.light
+              : (ref.watch(themeProvider).themeMode == modeDark
                     ? SystemUiOverlayStyle.light
                     : SystemUiOverlayStyle.dark),
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height,
-          child: SingleChildScrollView(
-            primary: true,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 25),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: MediaQuery.of(context).size.height / 10),
-                      // 标题
-                      _buildHeader(isCyber),
-                      SizedBox(height: MediaQuery.of(context).size.height / 18),
-                      // 表单卡片（统一使用 GlassCard，模糊由 SP spCardBlurSigma 调节）
-                      GlassCard(
-                        sigma: 10,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 24,
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height,
+            child: SingleChildScrollView(
+              primary: true,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 25),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height / 10,
                         ),
-                        child: _buildFormFields(isCyber),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
+                        // 标题
+                        _buildHeader(isCyber),
+                        SizedBox(
+                          height: MediaQuery.of(context).size.height / 18,
+                        ),
+                        // 表单卡片（统一使用 GlassCard，模糊由 SP spCardBlurSigma 调节）
+                        GlassCard(
+                          sigma: 10,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 24,
+                          ),
+                          child: _buildFormFields(isCyber),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ),
                   ),
-                ),
-                // 记住密码
-                _buildRememberPassword(isCyber),
-                const SizedBox(height: 30),
-                // 登录按钮
-                _buildLoginButton(isCyber),
-                const SizedBox(height: 16),
-                // 未登录状态也可从加密备份恢复账号与本地配置
-                _buildImportBackupEntry(isCyber),
-                const SizedBox(height: 16),
-                // 历史账号
-                _buildHistoryAccounts(),
-              ],
+                  // 记住密码
+                  _buildRememberPassword(isCyber),
+                  const SizedBox(height: 30),
+                  // 登录按钮
+                  _buildLoginButton(isCyber),
+                  const SizedBox(height: 16),
+                  // 未登录状态也可从加密备份恢复账号与本地配置
+                  _buildImportBackupEntry(isCyber),
+                  const SizedBox(height: 16),
+                  // 历史账号
+                  _buildHistoryAccounts(),
+                ],
+              ),
             ),
           ),
         ),
-      )),
+      ),
     );
     final hasLoggedInAccount = getIt<MultiAccountUserInfoViewModel>().tokenBeans
         .any((bean) => bean.token != null && bean.token!.isNotEmpty);
 
-    final Widget content =
-        isCyber ? CyberBackground(child: scaffold) : scaffold;
+    final Widget content = isCyber
+        ? CyberBackground(child: scaffold)
+        : scaffold;
 
     // 添加新账号 → 返回上一级；已有账号登录 → 返回首页；全新安装无账号 → 退出App
     if (widget.fromAddNewAccount || !hasLoggedInAccount) {
@@ -253,10 +260,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final TextStyle titleStyle = TextStyle(
       fontSize: 26,
       fontWeight: FontWeight.bold,
-      color:
-          isCyber
-              ? CyberColors.titleWhite
-              : ref.watch(themeProvider).themeColor.title2Color(),
+      color: isCyber
+          ? CyberColors.titleWhite
+          : ref.watch(themeProvider).themeColor.title2Color(),
       fontFamily: 'MiSans',
     );
     _headerTitleStyle = titleStyle;
@@ -290,10 +296,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               onPressed: () => Navigator.of(context).pop(),
               child: Icon(
                 CupertinoIcons.chevron_back,
-                color:
-                    isCyber
-                        ? CyberColors.cyan
-                        : ref.watch(themeProvider).primaryColor,
+                color: isCyber
+                    ? CyberColors.cyan
+                    : ref.watch(themeProvider).primaryColor,
                 size: 26,
               ),
             ),
@@ -313,9 +318,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           GestureDetector(
             onDoubleTap: () {},
             child: ClipPath(
-              clipper: ShapeBorderClipper(
-                shape: appCornerBorder(radius: 12),
-              ),
+              clipper: ShapeBorderClipper(shape: appCornerBorder(radius: 12)),
               child: Image.asset("assets/images/ql.png", height: 45),
             ),
           ),
@@ -332,8 +335,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (box == null || !box.hasSize) {
       Navigator.of(context).push(
         PageRouteBuilder(
-          pageBuilder:
-              (context, animation1, animation2) => const ChangeAccountPage(),
+          pageBuilder: (context, animation1, animation2) =>
+              const ChangeAccountPage(),
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
         ),
@@ -422,64 +425,58 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     bool obscureText = false,
     List<TextInputFormatter>? inputFormatters,
   }) {
-    final labelStyle =
-        isCyber
-            ? const TextStyle(
-              fontSize: 14,
-              color: CyberColors.cyan,
-              fontFamily: 'MiSans',
-            )
-            : TextStyle(
-              fontSize: 14,
-              color: ref.watch(themeProvider).themeColor.descColor(),
-            );
+    final labelStyle = isCyber
+        ? const TextStyle(
+            fontSize: 14,
+            color: CyberColors.cyan,
+            fontFamily: 'MiSans',
+          )
+        : TextStyle(
+            fontSize: 14,
+            color: ref.watch(themeProvider).themeColor.descColor(),
+          );
     final Widget field = G2TextField(
       controller: controller,
       obscureText: obscureText,
       inputFormatters: inputFormatters,
       autofocus: false,
       onChanged: (_) => setState(() {}),
-      style:
-          isCyber
-              ? TextStyle(
-                fontSize: 14,
-                color: CyberColors.titleWhite,
-                fontFamily: 'MiSans',
-              )
-              : TextStyle(
-                fontSize: 16,
-                color: ref.watch(themeProvider).themeColor.title2Color(),
-              ),
+      style: isCyber
+          ? TextStyle(
+              fontSize: 14,
+              color: CyberColors.titleWhite,
+              fontFamily: 'MiSans',
+            )
+          : TextStyle(
+              fontSize: 16,
+              color: ref.watch(themeProvider).themeColor.title2Color(),
+            ),
       hintText: hint,
-      hintStyle:
-          isCyber
-              ? TextStyle(
-                fontSize: 14,
-                color: Colors.white.withValues(alpha: 0.3),
-                fontFamily: 'MiSans',
-              )
-              : TextStyle(
-                fontSize: 15,
-                color: ref.watch(themeProvider).themeColor.hintColor(),
-              ),
-      fillColor:
-          isCyber
-              ? Colors.white.withValues(alpha: 0.05)
-              : (ref.watch(themeProvider).themeMode == modeWhite
-                  ? Colors.black.withValues(alpha: 0.03)
-                  : Colors.white.withValues(alpha: 0.05)),
-      borderColor:
-          isCyber
-              ? Colors.transparent
-              : ref
-                  .watch(themeProvider)
-                  .themeColor
-                  .title2Color()
-                  .withValues(alpha: 0.2),
-      focusColor:
-          isCyber
-              ? CyberColors.cyan
-              : ref.watch(themeProvider).primaryColor,
+      hintStyle: isCyber
+          ? TextStyle(
+              fontSize: 14,
+              color: Colors.white.withValues(alpha: 0.3),
+              fontFamily: 'MiSans',
+            )
+          : TextStyle(
+              fontSize: 15,
+              color: ref.watch(themeProvider).themeColor.hintColor(),
+            ),
+      fillColor: isCyber
+          ? Colors.white.withValues(alpha: 0.05)
+          : (ref.watch(themeProvider).themeMode == modeWhite
+                ? Colors.black.withValues(alpha: 0.03)
+                : Colors.white.withValues(alpha: 0.05)),
+      borderColor: isCyber
+          ? Colors.transparent
+          : ref
+                .watch(themeProvider)
+                .themeColor
+                .title2Color()
+                .withValues(alpha: 0.2),
+      focusColor: isCyber
+          ? CyberColors.cyan
+          : ref.watch(themeProvider).primaryColor,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     );
     return Column(
@@ -543,22 +540,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           padding: const EdgeInsets.symmetric(horizontal: 40),
           decoration: ShapeDecoration(
             gradient: LinearGradient(
-              colors:
-                  canClick
-                      ? [
-                        ref.watch(themeProvider).primaryColor,
-                        ref.watch(themeProvider).primaryColor,
-                      ]
-                      : [
-                        ref
-                            .watch(themeProvider)
-                            .primaryColor
-                            .withValues(alpha: 0.6),
-                        ref
-                            .watch(themeProvider)
-                            .primaryColor
-                            .withValues(alpha: 0.6),
-                      ],
+              colors: canClick
+                  ? [
+                      ref.watch(themeProvider).primaryColor,
+                      ref.watch(themeProvider).primaryColor,
+                    ]
+                  : [
+                      ref
+                          .watch(themeProvider)
+                          .primaryColor
+                          .withValues(alpha: 0.6),
+                      ref
+                          .watch(themeProvider)
+                          .primaryColor
+                          .withValues(alpha: 0.6),
+                    ],
             ),
             shape: appCornerBorder(radius: AppleColors.radiusButton),
           ),
@@ -568,19 +564,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ignoring: !canClick,
               child: CupertinoButton(
                 padding: const EdgeInsets.symmetric(vertical: 5),
-                child:
-                    isLoading
-                        ? const LoadingWidget(color: Colors.white)
-                        : Text(
-                          "登录",
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.white,
-                            fontWeight:
-                                isCyber ? FontWeight.bold : FontWeight.normal,
-                            fontFamily: 'MiSans',
-                          ),
+                child: isLoading
+                    ? const LoadingWidget(color: Colors.white)
+                    : Text(
+                        "登录",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.white,
+                          fontWeight: isCyber
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          fontFamily: 'MiSans',
                         ),
+                      ),
                 onPressed: () async {
                   // 规范化面板地址：自动补 http:// 前缀 + 裸 IPv6 自动补方括号
                   // 如 192.168.31.109:5700 → http://192.168.31.109:5700
@@ -617,8 +613,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   /// 未登录状态导入 App 配置备份（账号 + 本地设置）
   Widget _buildImportBackupEntry(bool isCyber) {
-    final Color color =
-        isCyber ? CyberColors.descColor : const Color(0xff555555);
+    final Color color = isCyber
+        ? CyberColors.descColor
+        : const Color(0xff555555);
     return SafeArea(
       top: false,
       child: SizedBox(
@@ -684,10 +681,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 Text(
                   "历史账号",
                   style: TextStyle(
-                    color:
-                        isCyber
-                            ? CyberColors.descColor
-                            : const Color(0xff555555),
+                    color: isCyber
+                        ? CyberColors.descColor
+                        : const Color(0xff555555),
                     fontSize: 14,
                     fontFamily: 'MiSans',
                   ),
@@ -706,61 +702,48 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       context: context,
       builder: (sheetContext) {
         final accounts = getIt<MultiAccountUserInfoViewModel>().historyAccounts;
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: GlowSheetContainer(
-              isCyber: isCyber,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.7,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DragHandle(isCyber: isCyber),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 20,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          "历史账号",
-                          style: TextStyle(
-                            fontSize: 16,
-                            // 弹窗卡片标题跟随全局字体粗细
-                            fontWeight: FontWeight(
-                              ref.read(textWeightProvider),
-                            ),
-                            color:
-                                isCyber
-                                    ? CyberColors.cyan
-                                    : ref
-                                        .read(themeProvider)
-                                        .themeColor
-                                        .titleColor(),
-                            fontFamily: 'MiSans',
-                          ),
+        return SpringSheetBody(
+          child: GlowSheetContainer(
+            isCyber: isCyber,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.7,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DragHandle(isCyber: isCyber),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 20,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        "历史账号",
+                        style: TextStyle(
+                          fontSize: 16,
+                          // 弹窗卡片标题跟随全局字体粗细
+                          fontWeight: FontWeight(ref.read(textWeightProvider)),
+                          color: isCyber
+                              ? CyberColors.cyan
+                              : ref.read(themeProvider).themeColor.titleColor(),
+                          fontFamily: 'MiSans',
                         ),
                       ),
                     ),
-                    Flexible(
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.only(bottom: 20),
-                        itemCount: accounts.length,
-                        itemBuilder:
-                            (context, index) => _buildHistoryAccountCard(
-                              accounts[index],
-                              isCyber,
-                            ),
-                      ),
+                  ),
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 20),
+                      itemCount: accounts.length,
+                      itemBuilder: (context, index) =>
+                          _buildHistoryAccountCard(accounts[index], isCyber),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -799,13 +782,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'MiSans',
-                            color:
-                                isCyber
-                                    ? CyberColors.titleWhite
-                                    : ref
-                                        .read(themeProvider)
-                                        .themeColor
-                                        .titleColor(),
+                            color: isCyber
+                                ? CyberColors.titleWhite
+                                : ref
+                                      .read(themeProvider)
+                                      .themeColor
+                                      .titleColor(),
                             fontSize: 15,
                           ),
                         ),
@@ -814,10 +796,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Icon(
                         CupertinoIcons.pencil,
                         size: 12,
-                        color:
-                            isCyber
-                                ? CyberColors.descColor
-                                : (isDark ? Colors.white54 : Colors.black45),
+                        color: isCyber
+                            ? CyberColors.descColor
+                            : (isDark ? Colors.white54 : Colors.black45),
                       ),
                     ],
                   ),
@@ -830,10 +811,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color:
-                        isCyber
-                            ? CyberColors.descColor
-                            : ref.read(themeProvider).themeColor.descColor(),
+                    color: isCyber
+                        ? CyberColors.descColor
+                        : ref.read(themeProvider).themeColor.descColor(),
                     fontSize: 13,
                   ),
                 ),
@@ -855,10 +835,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               child: Icon(
                 CupertinoIcons.clear_thick,
                 size: 18,
-                color:
-                    isCyber
-                        ? CyberColors.descColor
-                        : (isDark ? Colors.white54 : Colors.black45),
+                color: isCyber
+                    ? CyberColors.descColor
+                    : (isDark ? Colors.white54 : Colors.black45),
               ),
             ),
           ),
@@ -970,21 +949,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void _finishAddAccount(int targetIndex) {
     final String name = targetIndex.toString();
     if (getIt.isRegistered<GlobalKey<NavigatorState>>(instanceName: name)) {
-      getIt<GlobalKey<NavigatorState>>(
-        instanceName: name,
-      ).currentState?.pushReplacement(
-        ContainerTransformRoute(
-          sourceRect: Rect.fromLTWH(
-            0,
-            0,
-            MediaQuery.of(context).size.width,
-            MediaQuery.of(context).size.height,
-          ),
-          background: const WallpaperBackground(cacheBlur: true),
-          pageBackground: const Color(0xFF080A0D),
-          pageBuilder: (context, animation) => const HomePage(),
-        ),
-      );
+      getIt<GlobalKey<NavigatorState>>(instanceName: name).currentState
+          ?.pushReplacement(
+            ContainerTransformRoute(
+              sourceRect: Rect.fromLTWH(
+                0,
+                0,
+                MediaQuery.of(context).size.width,
+                MediaQuery.of(context).size.height,
+              ),
+              background: const WallpaperBackground(cacheBlur: true),
+              pageBackground: const Color(0xFF080A0D),
+              pageBuilder: (context, animation) => const HomePage(),
+            ),
+          );
     }
     context.findAncestorStateOfType<MultiAccountPageState>()?.updateIndex(
       targetIndex,

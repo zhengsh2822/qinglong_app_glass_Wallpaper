@@ -127,14 +127,8 @@ class SettingsSwitchRow extends ConsumerWidget {
             trailing!,
           ],
           const Spacer(),
-          Transform.scale(
-            scale: 0.9,
-            child: CupertinoSwitch(
-              activeTrackColor: ref.watch(themeProvider).primaryColor,
-              value: value,
-              onChanged: onChanged,
-            ),
-          ),
+          // 开关样式与 AI 助手设置页（SwitchListTile）一致
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );

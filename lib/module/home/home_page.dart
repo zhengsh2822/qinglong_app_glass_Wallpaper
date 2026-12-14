@@ -48,9 +48,8 @@ class HomePageState extends ConsumerState<HomePage> {
   void initState() {
     super.initState();
     SingleAccountPageState.of(context)?.registerICloud();
-    SingleAccountPageState.of(
-      context,
-    )?.registerHttp(SingleAccountPageState.ofUserInfo(context).host!);
+    SingleAccountPageState.of(context)
+        ?.registerHttp(SingleAccountPageState.ofUserInfo(context).host!);
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
       getSystemBean(context);
     });
@@ -79,15 +78,14 @@ class HomePageState extends ConsumerState<HomePage> {
       if (temp.isNotEmpty) {
         var list = temp.map((e) => VersionHistoryBean.fromJson(e)).toList();
 
-        String? version =
-            list
-                .firstWhere(
-                  (element) => element.host == host,
-                  orElse: () {
-                    return VersionHistoryBean();
-                  },
-                )
-                .version;
+        String? version = list
+            .firstWhere(
+              (element) => element.host == host,
+              orElse: () {
+                return VersionHistoryBean();
+              },
+            )
+            .version;
         return version;
       }
     }
@@ -119,9 +117,8 @@ class HomePageState extends ConsumerState<HomePage> {
             version: "2.10.13",
           ),
         );
-        SingleAccountPageState.of(
-          context,
-        )?.registerSystemBean(bean.bean?.version ?? "2.10.13", false);
+        SingleAccountPageState.of(context)
+            ?.registerSystemBean(bean.bean?.version ?? "2.10.13", false);
         updateSystemBean();
         return;
       }
@@ -153,25 +150,20 @@ class HomePageState extends ConsumerState<HomePage> {
         updateVersionHistory(
           VersionHistoryBean(host: host, version: "2.10.13"),
         );
-        SingleAccountPageState.of(context)?.registerSystemBean(
-          bean.bean?.version ?? "2.10.13",
-          false,
-        );
+        SingleAccountPageState.of(context)
+            ?.registerSystemBean(bean.bean?.version ?? "2.10.13", false);
         updateSystemBean();
         return;
       }
       updateVersionHistory(
         VersionHistoryBean(host: host, version: input.trim()),
       );
-      SingleAccountPageState.of(context)?.registerSystemBean(
-        input.trim(),
-        false,
-      );
+      SingleAccountPageState.of(context)
+          ?.registerSystemBean(input.trim(), false);
       updateSystemBean();
     } else {
-      SingleAccountPageState.of(
-        context,
-      )?.registerSystemBean(bean.bean?.version ?? "2.10.13", true);
+      SingleAccountPageState.of(context)
+          ?.registerSystemBean(bean.bean?.version ?? "2.10.13", true);
       updateSystemBean();
     }
   }
@@ -256,12 +248,11 @@ class HomePageState extends ConsumerState<HomePage> {
 
     if (SpUtil.getBool(spSingleInstance, defValue: false)) {
       // 单账号模式：历史账号重登（与当前面板相同的仅收起）+ 登录新账号
-      final int count =
-          SpUtil.getInt(spVIP, defValue: typeNormal) == typeVIP
-              ? (viewModel.historyAccounts.length > 3
-                  ? 3
-                  : viewModel.historyAccounts.length)
-              : viewModel.historyAccounts.length;
+      final int count = SpUtil.getInt(spVIP, defValue: typeNormal) == typeVIP
+          ? (viewModel.historyAccounts.length > 3
+                ? 3
+                : viewModel.historyAccounts.length)
+          : viewModel.historyAccounts.length;
       for (int index = 0; index < count; index++) {
         final userInfo = viewModel.historyAccounts[index];
         rows.add(
@@ -354,34 +345,29 @@ class HomePageState extends ConsumerState<HomePage> {
     // 单卡结构：取消行并入主卡（账号切换弹层不用"主卡+取消胶囊"两层式）
     showSpringSheet<void>(
       context: context,
-      builder:
-          (ctx) => SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: GlowSheetContainer(
+      builder: (ctx) => SpringSheetBody(
+        child: GlowSheetContainer(
+          isCyber: ref.read(themeProvider).themeMode == modeCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DragHandle(
                 isCyber: ref.read(themeProvider).themeMode == modeCyber,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DragHandle(
-                      isCyber: ref.read(themeProvider).themeMode == modeCyber,
-                    ),
-                    ...rows.asMap().entries.map((entry) {
-                      final int index = entry.key;
-                      final CupertinoSheer item = entry.value as CupertinoSheer;
-                      return CupertinoSheer(
-                        title: item.title,
-                        onTap: item.onTap,
-                        danger: item.danger,
-                        showDivider: index != rows.length - 1,
-                      );
-                    }),
-                  ],
-                ),
               ),
-            ),
+              ...rows.asMap().entries.map((entry) {
+                final int index = entry.key;
+                final CupertinoSheer item = entry.value as CupertinoSheer;
+                return CupertinoSheer(
+                  title: item.title,
+                  onTap: item.onTap,
+                  danger: item.danger,
+                  showDivider: index != rows.length - 1,
+                );
+              }),
+            ],
           ),
+        ),
+      ),
     );
   }
 
@@ -455,7 +441,12 @@ class HomePageState extends ConsumerState<HomePage> {
     final bool isCyber = theme.themeMode == modeCyber;
     final inactiveColor = isCyber ? Colors.white : Colors.black;
 
-    return LiquidGlassTabBar.withImpeller(
+    // 胶囊底边距：withImpeller 内部把 MediaQuery.padding.bottom 全额加到
+    // bottomMargin 上，这里用封顶后的 inset 包一层 MediaQuery，让悬浮胶囊
+    // 距屏幕底 ≈ 22dp（与系统悬浮 dock 一致），不影响页面其它安全区避让
+    final EdgeInsets mediaPadding = MediaQuery.of(context).padding;
+
+    final LiquidGlassTabBar bar = LiquidGlassTabBar.withImpeller(
       items: _navItems,
       selectedIndex: homeIndex,
       onChanged: (index) async {
@@ -475,12 +466,13 @@ class HomePageState extends ConsumerState<HomePage> {
           // 切换 tab 时关闭所有打开的 Slidable 卡片
           SlidableCloseNotifier.notify();
           ref
-              .read(
-                SingleAccountPageState.ofHomeIndexProvider(context)(
-                  getProviderName(context),
-                ).notifier,
-              )
-              .state = index;
+                  .read(
+                    SingleAccountPageState.ofHomeIndexProvider(context)(
+                      getProviderName(context),
+                    ).notifier,
+                  )
+                  .state =
+              index;
         }
       },
       width: barWidth,
@@ -547,6 +539,16 @@ class HomePageState extends ConsumerState<HomePage> {
       // easeOutBack 回弹；1.0256 = 放大量 0.0256（对齐主题版 demo 最终方案）
       pressScale: 1.0256,
     );
+
+    // 只对导航栏子树封顶底部 inset（页面其它地方仍用系统原值做安全区避让）
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        padding: mediaPadding.copyWith(
+          bottom: cappedBottomInset(mediaPadding.bottom),
+        ),
+      ),
+      child: bar,
+    );
   }
 
   /// 底部导航项（图标与 demo 一致，随 active 着色 + 选中发光）
@@ -573,27 +575,17 @@ class HomePageState extends ConsumerState<HomePage> {
           );
           return Text(
             label.text ?? '',
-            style: label.textStyle.copyWith(
-              color: label.color,
-              fontWeight: fw,
-            ),
+            style: label.textStyle.copyWith(color: label.color, fontWeight: fw),
           );
         },
-        iconBuilder:
-            (context, g) => Icon(
-              g.selected ? filled : outlined,
-              size: g.underGlass == true ? 24 : 24,
-              color: g.color,
-              shadows:
-                  g.selected
-                      ? [
-                        Shadow(
-                          color: g.color.withValues(alpha: 0.85),
-                          blurRadius: 14,
-                        ),
-                      ]
-                      : null,
-            ),
+        iconBuilder: (context, g) => Icon(
+          g.selected ? filled : outlined,
+          size: g.underGlass == true ? 24 : 24,
+          color: g.color,
+          shadows: g.selected
+              ? [Shadow(color: g.color.withValues(alpha: 0.85), blurRadius: 14)]
+              : null,
+        ),
       );
     });
   }

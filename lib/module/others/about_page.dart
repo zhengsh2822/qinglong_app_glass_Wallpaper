@@ -695,7 +695,7 @@ class _AboutPageState extends ConsumerState<AboutPage>
           '${local.day.toString().padLeft(2, '0')} '
           '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
       final content =
-          '名称：$name\n发布时间：$timeStr\n${body.length > 200 ? '${body.substring(0, 200)}...' : body}';
+          '名称：$name\n发布时间：$timeStr${body.isEmpty ? '' : '\n$body'}';
 
       // 点击"获取安装包"跳转 GitHub 下载；不写任何"已确认"状态，
       // 只要本地没装上新包，之后手动刷新/冷启动仍能继续提醒

@@ -5,6 +5,7 @@ import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/app_corner.dart';
 import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/hsl_color_picker.dart';
+import 'package:qinglong_app/base/ui/spring_sheet.dart';
 
 /// 颜色选择器底部弹窗（可复用组件）
 ///
@@ -55,154 +56,163 @@ class _ColorPickerSheetState extends ConsumerState<ColorPickerSheet> {
     final titleColor = theme.themeColor.titleColor();
     final descColor = theme.themeColor.descColor();
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: GlowSheetContainer(
-          isCyber: theme.themeMode == modeCyber,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DragHandle(isCyber: theme.themeMode == modeCyber),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    // 弹窗卡片标题跟随全局字体粗细
-                    fontWeight: FontWeight(ref.watch(textWeightProvider)),
-                    color: titleColor,
-                  ),
+    return SpringSheetBody(
+      child: GlowSheetContainer(
+        isCyber: theme.themeMode == modeCyber,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DragHandle(isCyber: theme.themeMode == modeCyber),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.title,
+                            style: TextStyle(
+                              fontSize: 18,
+                              // 弹窗卡片标题跟随全局字体粗细
+                              fontWeight: FontWeight(
+                                ref.watch(textWeightProvider),
+                              ),
+                              color: titleColor,
+                            ),
+                          ),
+                        ),
+                        if (widget.onReset != null)
+                          GestureDetector(
+                            onTap: () {
+                              widget.onReset!();
+                              Navigator.of(context).pop();
+                            },
+                            behavior: HitTestBehavior.opaque,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.primaryColor.withValues(
+                                  alpha: 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                "恢复默认",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: theme.primaryColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).pop(),
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: titleColor.withValues(alpha: 0.08),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              CupertinoIcons.xmark,
+                              size: 16,
+                              color: titleColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (widget.subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.subtitle,
+                        style: TextStyle(fontSize: 13, color: descColor),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    _ColorPreviewBlock(color: _currentColor),
+                    const SizedBox(height: 20),
+                    HslColorPicker(
+                      color: _currentColor,
+                      onChanged: (c) {
+                        setState(() => _currentColor = c);
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CupertinoButton(
+                            color: Colors.transparent,
+                            padding: EdgeInsets.zero,
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: ShapeDecoration(
+                                shape: appCornerBorder(
+                                  radius: 12,
+                                  side: BorderSide(
+                                    color: titleColor.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  "取消",
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    color: titleColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: CupertinoButton(
+                            color: Colors.transparent,
+                            padding: EdgeInsets.zero,
+                            onPressed: () {
+                              widget.onConfirm(_currentColor);
+                              Navigator.of(context).pop();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: ShapeDecoration(
+                                shape: appCornerBorder(radius: 12),
+                                color: theme.primaryColor,
+                              ),
+                              child: const Center(
+                                child: Text(
+                                  "确认",
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              if (widget.onReset != null)
-                GestureDetector(
-                  onTap: () {
-                    widget.onReset!();
-                    Navigator.of(context).pop();
-                  },
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.primaryColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      "恢复默认",
-                      style: TextStyle(fontSize: 12, color: theme.primaryColor),
-                    ),
-                  ),
-                ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: titleColor.withValues(alpha: 0.08),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    CupertinoIcons.xmark,
-                    size: 16,
-                    color: titleColor,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (widget.subtitle.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              widget.subtitle,
-              style: TextStyle(fontSize: 13, color: descColor),
             ),
           ],
-          const SizedBox(height: 16),
-          _ColorPreviewBlock(color: _currentColor),
-          const SizedBox(height: 20),
-          HslColorPicker(
-            color: _currentColor,
-            onChanged: (c) {
-              setState(() => _currentColor = c);
-            },
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: CupertinoButton(
-                  color: Colors.transparent,
-                  padding: EdgeInsets.zero,
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: ShapeDecoration(
-                      shape: appCornerBorder(
-                        radius: 12,
-                        side: BorderSide(
-                          color: titleColor.withValues(alpha: 0.25),
-                        ),
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        "取消",
-                        style: TextStyle(fontSize: 15, color: titleColor),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: CupertinoButton(
-                  color: Colors.transparent,
-                  padding: EdgeInsets.zero,
-                  onPressed: () {
-                    widget.onConfirm(_currentColor);
-                    Navigator.of(context).pop();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: ShapeDecoration(
-                      shape: appCornerBorder(radius: 12),
-                      color: theme.primaryColor,
-                    ),
-                    child: const Center(
-                      child: Text(
-                        "确认",
-                        style: TextStyle(fontSize: 15, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -216,7 +226,11 @@ class _ColorPreviewBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hex = color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase();
+    final hex = color
+        .toARGB32()
+        .toRadixString(16)
+        .padLeft(8, '0')
+        .toUpperCase();
     return Container(
       width: double.infinity,
       height: 80,

@@ -423,13 +423,10 @@ class StorageRetentionPageState extends ConsumerState<StorageRetentionPage> {
             ),
           ),
         ),
+        // 与系统设置页统一：Material 开关（主题色驱动），尺寸缩 0.8 适配行高
         Transform.scale(
           scale: 0.8,
-          child: CupertinoSwitch(
-            activeTrackColor: ref.watch(themeProvider).primaryColor,
-            value: value,
-            onChanged: onChanged,
-          ),
+          child: Switch(value: value, onChanged: onChanged),
         ),
       ],
     );

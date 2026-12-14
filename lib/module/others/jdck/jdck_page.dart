@@ -36,9 +36,6 @@ class JdckPage extends ConsumerStatefulWidget {
 
 class _JdckPageState extends ConsumerState<JdckPage> {
   static const String _jdUrl = 'https://home.m.jd.com/myJd/home.action';
-  static const MethodChannel _cookieChannel = MethodChannel(
-    'com.qlapp.qinglong_app/cookies',
-  );
   static const EventChannel _smsChannel = EventChannel(
     'com.qlapp.qinglong_app/sms',
   );
@@ -152,7 +149,7 @@ class _JdckPageState extends ConsumerState<JdckPage> {
               },
               onPageFinished: (url) {
                 if (mounted) setState(() => _isLoading = false);
-                _getCookies(url);
+                _getCookies();
               },
             ),
           )
@@ -388,14 +385,20 @@ class _JdckPageState extends ConsumerState<JdckPage> {
     }
   }
 
-  Future<void> _getCookies(String url) async {
+  /// 读取京东登录 Cookie（双端通用）
+  ///
+  /// 走 webview_flutter 的 CookieManager：Android 落到 CookieManager.getCookie(url)，
+  /// iOS 落到 WKHTTPCookieStore.getAllCookies —— iOS 这条路径能读到 HttpOnly 的
+  /// pt_key / pt_pin（document.cookie 读不到），因此无需再依赖原生通道。
+  Future<void> _getCookies() async {
     try {
-      final String? cookies = await _cookieChannel.invokeMethod('getCookies', {
-        'url': 'https://home.m.jd.com',
-      });
-      if (cookies != null && cookies.isNotEmpty && mounted) {
-        setState(() => _cookie = cookies);
-      }
+      final List<WebViewCookie> cookies = await WebViewCookieManager()
+          .getCookies(domain: Uri.parse(_jdUrl));
+      if (cookies.isEmpty) return;
+      final String cookieStr = cookies
+          .map((c) => '${c.name}=${c.value}')
+          .join('; ');
+      if (mounted) setState(() => _cookie = cookieStr);
     } catch (e) {
       debugPrint('Get cookies error: $e');
     }

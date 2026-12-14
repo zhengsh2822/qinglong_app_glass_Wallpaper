@@ -546,18 +546,21 @@ class OtherPageState extends ConsumerState<OtherPage>
                   Navigator.of(context).pushNamed(Routes.routeJdck);
                 },
               ),
-              _buildFeatureButton(
-                title: "悬浮时间",
-                icon: CupertinoIcons.clock,
-                onTap: () async {
-                  final started = await FloatingClockService.toggleFloating();
-                  if (!started) {
-                    '请授予悬浮窗权限后再次点击'.toast();
-                  } else {
-                    '悬浮时钟已开启'.toast();
-                  }
-                },
-              ),
+              // 悬浮时间依赖 Android 系统悬浮窗（WindowManager + 悬浮窗权限），
+              // iOS 不允许第三方 App 创建系统悬浮窗，故 iOS 侧不展示该入口
+              if (!Platform.isIOS)
+                _buildFeatureButton(
+                  title: "悬浮时间",
+                  icon: CupertinoIcons.clock,
+                  onTap: () async {
+                    final started = await FloatingClockService.toggleFloating();
+                    if (!started) {
+                      '请授予悬浮窗权限后再次点击'.toast();
+                    } else {
+                      '悬浮时钟已开启'.toast();
+                    }
+                  },
+                ),
             ],
           ),
         ],

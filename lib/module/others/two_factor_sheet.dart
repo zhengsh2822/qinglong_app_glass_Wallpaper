@@ -121,102 +121,114 @@ class _TwoFactorSheetState extends ConsumerState<_TwoFactorSheet> {
     // 键盘避让统一走 KeyboardAvoidingView（main.dart 全局把
     // MediaQuery.viewInsets 归零了，读 MediaQuery 拿不到键盘高度）
     return KeyboardAvoidingView(
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: GlowSheetContainer(
-            isCyber: theme.themeMode == modeCyber,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DragHandle(isCyber: theme.themeMode == modeCyber),
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-              Text(
-                "启用两步验证",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: fw,
-                  color: titleColor,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                "第一步：下载两步验证手机应用，例如 Google Authenticator、Microsoft Authenticator、Authy、1Password、LastPass Authenticator。",
-                style: TextStyle(fontSize: 13, color: descColor, height: 1.5),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                "第二步：扫描下方二维码，或者手动输入秘钥。",
-                style: TextStyle(fontSize: 13, color: descColor, height: 1.5),
-              ),
-              const SizedBox(height: 14),
-              if (_secret == null) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: ButtonWidget(
-                    title: _loading ? "生成中…" : "生成秘钥",
-                    onTap: _initSecret,
-                  ),
-                ),
-              ] else ...[
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    color: Colors.white,
-                    child: QrImageView(
-                      data: _otpauthUrl!,
-                      size: 180,
-                      backgroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                CopyableSelectableText(
-                  "秘钥：$_secret",
-                  style: TextStyle(fontSize: 13, color: titleColor),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  "第三步：输入手机应用上的 6 位数字",
-                  style: TextStyle(fontSize: 13, color: descColor, height: 1.5),
-                ),
-                const SizedBox(height: 8),
-                GlassTextField(
-                  controller: _codeController,
-                  hintText: "请输入 6 位验证码",
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ButtonWidget(
-                    title: _submitting ? "提交中…" : "完成设置",
-                    onTap: _active,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                "启用后当前登录会失效，需要重新登录，登录时需输入验证码。",
-                style: TextStyle(fontSize: 12, color: descColor, height: 1.5),
-              ),
+      child: SpringSheetBody(
+        child: GlowSheetContainer(
+          isCyber: theme.themeMode == modeCyber,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DragHandle(isCyber: theme.themeMode == modeCyber),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "启用两步验证",
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: fw,
+                          color: titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        "第一步：下载两步验证手机应用，例如 Google Authenticator、Microsoft Authenticator、Authy、1Password、LastPass Authenticator。",
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: descColor,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        "第二步：扫描下方二维码，或者手动输入秘钥。",
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: descColor,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (_secret == null) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: ButtonWidget(
+                            title: _loading ? "生成中…" : "生成秘钥",
+                            onTap: _initSecret,
+                          ),
+                        ),
+                      ] else ...[
+                        Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            color: Colors.white,
+                            child: QrImageView(
+                              data: _otpauthUrl!,
+                              size: 180,
+                              backgroundColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        CopyableSelectableText(
+                          "秘钥：$_secret",
+                          style: TextStyle(fontSize: 13, color: titleColor),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          "第三步：输入手机应用上的 6 位数字",
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: descColor,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        GlassTextField(
+                          controller: _codeController,
+                          hintText: "请输入 6 位验证码",
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ButtonWidget(
+                            title: _submitting ? "提交中…" : "完成设置",
+                            onTap: _active,
+                          ),
+                        ),
                       ],
-                    ),
+                      const SizedBox(height: 12),
+                      Text(
+                        "启用后当前登录会失效，需要重新登录，登录时需输入验证码。",
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: descColor,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
