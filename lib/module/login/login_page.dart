@@ -68,12 +68,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   bool rememberPassword = false;
 
+  /// 是否信任面板的自签证书（仅 https 面板显示入口，随账号保存）。
+  bool _allowSelfSigned = false;
+
   @override
   void initState() {
     super.initState();
     if (!widget.fromAddNewAccount) {
       _hostController.text =
           SingleAccountPageState.ofUserInfo(context).host ?? "";
+      _allowSelfSigned =
+          SingleAccountPageState.ofUserInfo(context).allowSelfSigned;
       if (SingleAccountPageState.ofUserInfo(context).userName != null &&
           SingleAccountPageState.ofUserInfo(context).userName!.isNotEmpty) {
         if (SingleAccountPageState.ofUserInfo(context).useSecretLogined) {
@@ -489,39 +494,77 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  /// 记住密码
+  /// 记住密码；面板是 https 时额外提供「允许自签证书」开关。
   Widget _buildRememberPassword(bool isCyber) {
+    // 按规范化后的地址判断：中文输入法打出的全角「：」「。」或大写协议头也是 https
+    final bool https = Utils.normalizeHost(
+      _hostController.text,
+    ).startsWith("https://");
+    final Color descColor = ref.watch(themeProvider).themeColor.descColor();
+    final TextStyle labelStyle = TextStyle(color: descColor, fontSize: 14);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 25),
       child: Row(
         children: [
-          Checkbox(
+          _buildCheckbox(
             value: rememberPassword,
+            isCyber: isCyber,
             onChanged: (checked) {
               rememberPassword = checked ?? false;
               setState(() {});
             },
-            checkColor: isCyber ? CyberColors.bg : Colors.white,
-            fillColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.selected)) {
-                return isCyber
-                    ? CyberColors.cyan
-                    : ref.watch(themeProvider).primaryColor;
-              }
-              return null;
-            }),
           ),
           Text(
             "记住密码",
-            style: TextStyle(
-              color: isCyber ? CyberColors.descColor : const Color(0xff555555),
-              fontSize: 14,
-              fontFamily: 'MiSans',
-            ),
+            style: labelStyle,
           ),
           const SizedBox(width: 10),
+          if (https) ...[
+            const Spacer(),
+            _buildCheckbox(
+              value: _allowSelfSigned,
+              isCyber: isCyber,
+              onChanged: (checked) {
+                _allowSelfSigned = checked ?? false;
+                // 取消勾选立即收回该账号已保存的信任（勾选仍要登录成功才保存，
+                // 避免误触后默认信任）
+                if (!_allowSelfSigned) {
+                  SingleAccountPageState.ofUserInfo(
+                    context,
+                  ).revokeSelfSignedTrust(
+                    SingleAccountPageState.ofIndex(context),
+                    Utils.normalizeHost(_hostController.text),
+                  );
+                }
+                setState(() {});
+              },
+            ),
+            Text(
+              "允许自签证书",
+              style: labelStyle,
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildCheckbox({
+    required bool value,
+    required ValueChanged<bool?> onChanged,
+    required bool isCyber,
+  }) {
+    final Color primaryColor = ref.watch(themeProvider).primaryColor;
+    return Checkbox(
+      value: value,
+      onChanged: onChanged,
+      checkColor: isCyber ? CyberColors.bg : Colors.white,
+      fillColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return isCyber ? CyberColors.cyan : primaryColor;
+        }
+        return null;
+      }),
     );
   }
 
@@ -593,7 +636,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       TextPosition(offset: host.length),
                     );
                   }
-                  SingleAccountPageState.registerHttpFor(context, host);
+                  SingleAccountPageState.registerHttpFor(
+                    context,
+                    host,
+                    allowSelfSigned: _allowSelfSigned,
+                  );
                   SingleAccountPageState.ofHttp(context)?.pushedLoginPage =
                       false;
                   Utils.hideKeyBoard(context);
@@ -915,9 +962,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       password,
       rememberPassword,
       _aliasController.text,
+      allowSelfSigned: _allowSelfSigned,
     );
     var response = await helper!.login(context);
+    if (!mounted) return;
+    _syncSelfSignedSwitch();
     dealLoginResponse(response);
+  }
+
+  /// 登录后把开关回写成本次登录实际生效的信任状态。
+  ///
+  /// 经确认弹窗为本账号放行时，开关要如实显示为已勾选：每次点登录都会按开关状态
+  /// 重建连接，否则下一次点击又会以「不信任」发请求、再弹一次。
+  /// 只看开关和当前连接，不看账号里保存的旧标记：用户取消勾选后在弹窗里点了
+  /// 「取消」，不能被退出登录时保留下来的旧信任改回勾选，否则下一次点登录会
+  /// 不经确认直接信任。
+  void _syncSelfSignedSwitch() {
+    final bool trusted = LoginHelper.trustToPersist(
+      fromSwitch: _allowSelfSigned,
+      http: SingleAccountPageState.ofHttp(context),
+    );
+    if (trusted == _allowSelfSigned) return;
+    _allowSelfSigned = trusted;
+    setState(() {});
   }
 
   void dealLoginResponse(int response) {
@@ -1030,6 +1097,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       }
     }
     _aliasController.text = result.alias ?? "";
+    _allowSelfSigned = result.allowSelfSigned;
     rememberPassword = true;
     setState(() {});
   }

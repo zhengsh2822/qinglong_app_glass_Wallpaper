@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +21,7 @@ import 'package:qinglong_app/base/ui/cyber/cyber_slide_action.dart';
 import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/add_select_all_button.dart';
 import 'package:qinglong_app/base/ui/content_entrance.dart';
+import 'package:qinglong_app/base/ui/pauseable_timer_mixin.dart';
 import 'package:qinglong_app/base/ui/slidable_close_notifier.dart';
 import 'package:qinglong_app/base/ui/spring_depth_page_track.dart';
 import 'package:qinglong_app/base/ui/enable_widget.dart';
@@ -40,7 +43,7 @@ class DependencyPage extends ConsumerStatefulWidget {
 }
 
 class DependcyPageState extends ConsumerState<DependencyPage>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, PauseableTimerMixin<DependencyPage> {
   static List<DepedencyEnum> types = [
     DepedencyEnum.nodeJs,
     DepedencyEnum.python3,
@@ -57,6 +60,154 @@ class DependcyPageState extends ConsumerState<DependencyPage>
 
   /// 页面持有的依赖视图模型（dispose 时解除页面级 context 并停止轮询）
   DependencyViewModel? _depModel;
+
+  // ==== 青龙 2.25+：依赖状态异步检查任务（POST /dependencies/refresh） ====
+  bool _depRefreshing = false;
+  String? _depRefreshingType;
+  String? _activeRefreshJobId;
+
+  bool _is25() => SingleAccountPageState.isPanel25(context);
+
+  Map<String, dynamic>? _parseRefreshJob(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
+  }
+
+  /// 进入页面时恢复进行中的检查任务（刷新了页面/重进也能看到进度）
+  Future<void> _recoverDependencyRefresh() async {
+    if (!_is25()) return;
+    final res = await SingleAccountPageState.ofApi(
+      context,
+    ).dependenciesRefreshActive();
+    if (!mounted || !res.success) return;
+    final job = _parseRefreshJob(res.bean);
+    if (job != null && job['state'] == 'running') {
+      _attachRefreshJob(job['id']?.toString(), job['type']?.toString());
+    }
+  }
+
+  /// 点击「重新检查依赖」：启动异步刷新任务（nodejs/python3）
+  Future<void> _startDependencyRefresh() async {
+    if (!_is25() || _depRefreshing) return;
+    final String type = types[_tabController!.index].name.toLowerCase();
+    if (type == 'linux') {
+      "Linux 依赖不支持检查状态".toast();
+      return;
+    }
+    setState(() {
+      _depRefreshing = true;
+      _depRefreshingType = type;
+    });
+    final api = SingleAccountPageState.ofApi(context);
+    final res = await api.dependenciesRefresh(type);
+    if (!mounted) return;
+    if (res.success) {
+      final job = _parseRefreshJob(res.bean);
+      if (job != null) {
+        _attachRefreshJob(
+          job['id']?.toString(),
+          job['type']?.toString() ?? type,
+        );
+        return;
+      }
+    }
+    // 已有任务在跑（409）/ 启动失败：查当前活动任务，存在则接上进度
+    final active = await api.dependenciesRefreshActive();
+    if (!mounted) return;
+    final job = active.success ? _parseRefreshJob(active.bean) : null;
+    if (job != null && job['state'] == 'running') {
+      _attachRefreshJob(
+        job['id']?.toString(),
+        job['type']?.toString() ?? type,
+      );
+      return;
+    }
+    setState(() {
+      _depRefreshing = false;
+      _depRefreshingType = null;
+      _activeRefreshJobId = null;
+    });
+    if (!res.success) {
+      (res.message ?? '启动依赖检查失败').toast();
+    }
+  }
+
+  void _attachRefreshJob(String? id, String? type) {
+    if (!mounted) return;
+    if (id == null || id.isEmpty) {
+      setState(() {
+        _depRefreshing = false;
+        _depRefreshingType = null;
+        _activeRefreshJobId = null;
+      });
+      return;
+    }
+    setState(() {
+      _depRefreshing = true;
+      _depRefreshingType = type;
+      _activeRefreshJobId = id;
+    });
+    // 可暂停轮询：后台自动暂停，回前台恢复（金标联盟公平调度）
+    startPauseableTimer(const Duration(seconds: 2), _pollRefreshJob);
+  }
+
+  Future<void> _pollRefreshJob() async {
+    final String? id = _activeRefreshJobId;
+    if (id == null || !mounted) {
+      stopPauseableTimer();
+      return;
+    }
+    final res = await SingleAccountPageState.ofApi(
+      context,
+    ).dependenciesRefreshJob(id);
+    if (!mounted) return;
+    if (!res.success) {
+      // 404：任务已过期/服务端重启丢失，按中断收尾
+      if (res.code == 404) {
+        stopPauseableTimer();
+        setState(() {
+          _depRefreshing = false;
+          _depRefreshingType = null;
+          _activeRefreshJobId = null;
+        });
+        await _reloadAllDeps();
+      }
+      return;
+    }
+    final job = _parseRefreshJob(res.bean);
+    final String state = job?['state']?.toString() ?? '';
+    if (state == 'running') return;
+    stopPauseableTimer();
+    final String typeLabel =
+        _depRefreshingType == 'nodejs'
+            ? 'Node'
+            : (_depRefreshingType == 'python3' ? 'Python' : '');
+    setState(() {
+      _depRefreshing = false;
+      _depRefreshingType = null;
+      _activeRefreshJobId = null;
+    });
+    if (state == 'completed') {
+      "${typeLabel.isEmpty ? '' : '$typeLabel '}依赖检查完成".toast();
+      await _reloadAllDeps();
+    } else {
+      "依赖检查失败".toast();
+    }
+  }
+
+  Future<void> _reloadAllDeps() async {
+    final model = _depModel;
+    if (model == null || !mounted) return;
+    await Future.wait([
+      model.loadData(context, types[0].name.toLowerCase()),
+      model.loadData(context, types[1].name.toLowerCase()),
+      model.loadData(context, types[2].name.toLowerCase()),
+    ]);
+  }
 
   @override
   void initState() {
@@ -135,6 +286,35 @@ class DependcyPageState extends ConsumerState<DependencyPage>
                   : "依赖管理",
           canClick2Vip: !editMode,
           actions: [
+            // 青龙 2.25+：重新检查依赖（异步刷新已安装依赖状态，Linux 不支持）
+            if (!editMode &&
+                _is25() &&
+                types[_tabController!.index] != DepedencyEnum.linux)
+              CupertinoButton(
+                color: Colors.transparent,
+                padding: EdgeInsets.zero,
+                onPressed: _depRefreshing ? null : _startDependencyRefresh,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Center(
+                    child:
+                        _depRefreshing
+                            ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CupertinoActivityIndicator(),
+                            )
+                            : Icon(
+                              CupertinoIcons.arrow_2_circlepath,
+                              size: 20,
+                              color:
+                                  Theme.of(
+                                    context,
+                                  ).appBarTheme.iconTheme?.color,
+                            ),
+                  ),
+                ),
+              ),
             CupertinoButton(
               color: Colors.transparent,
               padding: EdgeInsets.zero,
@@ -254,6 +434,10 @@ class DependcyPageState extends ConsumerState<DependencyPage>
             model.loadData(context, types[0].apiType);
             model.loadData(context, types[1].apiType);
             model.loadData(context, types[2].apiType);
+            // 2.25+：恢复可能仍在进行的依赖检查任务进度
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _recoverDependencyRefresh();
+            });
           },
           lazyLoad: true,
           model: SingleAccountPageState.ofDependencyProvider(context)(
@@ -632,6 +816,7 @@ class DependcyPageState extends ConsumerState<DependencyPage>
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    cancelPauseableTimer();
     _depModel?.detachPageContext();
     _tabController?.removeListener(_onInnerTabChanged);
     SlidableCloseNotifier.listenable.removeListener(_onSlidableClose);

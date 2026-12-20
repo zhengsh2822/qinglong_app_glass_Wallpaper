@@ -10,8 +10,10 @@ import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/selection_follow_text_field.dart';
 import 'package:qinglong_app/module/env/env_bean.dart';
+import 'package:qinglong_app/module/home/system_bean.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
+import '../../main.dart';
 import '../config/config_detail_page.dart';
 import '../subscribe/add_subscribe_page.dart';
 
@@ -186,6 +188,16 @@ class _AddEnvPageState extends ConsumerState<AddEnvPage>
       }
       if (_valueController.text.isEmpty) {
         "值不能为空".toast();
+        return;
+      }
+      // 青龙 2.25+：环境变量名称不可使用任务运行控制保留名 / 非法字符
+      // （后端写操作会返回 400「环境变量名称不可使用」，这里提前拦截）
+      final bool is25 = getIt<SystemBean>(
+        instanceName:
+            (SingleAccountPageState.of(context)?.index ?? 0).toString(),
+      ).isUpperVersion2_25_0();
+      if (is25 && !EnvBean.isAllowedTaskEnvName(_nameController.text)) {
+        "环境变量名称不可使用（不能以 QL/BASH_/NODE_ 等保留前缀开头）".toast();
         return;
       }
       hideKeyboardFocus();

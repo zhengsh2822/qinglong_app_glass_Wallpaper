@@ -100,6 +100,9 @@ class CodeMirrorViewState extends CodeMirrorViewImplState<CodeMirrorView> {
                                   _controller?.runJavaScript(
                                     'initEditor("$theme","$mode")',
                                   );
+                                  _controller?.runJavaScript(
+                                    'editor.setOption("lineWrapping", ${widget.options.lineWrap})',
+                                  );
                                   Future.delayed(const Duration(milliseconds: 500), () {
                                     _controller?.runJavaScript(
                                       'editor.setSize(${dimens.maxWidth},${dimens.maxHeight})',
@@ -127,6 +130,9 @@ class CodeMirrorViewState extends CodeMirrorViewImplState<CodeMirrorView> {
                                           );
                                           await _controller?.runJavaScript(
                                             'editor.setOption("lineNumbers", ${val.showLineNumber})',
+                                          );
+                                          await _controller?.runJavaScript(
+                                            'editor.setOption("lineWrapping", ${val.lineWrap})',
                                           );
                                           await Future.delayed(
                                             const Duration(milliseconds: 200),

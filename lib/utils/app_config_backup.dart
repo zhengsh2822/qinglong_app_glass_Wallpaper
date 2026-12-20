@@ -30,6 +30,7 @@ class AppConfigBackup {
     spPrimaryTextColor,
     spSecondaryTextColor,
     spShowLine,
+    spShowWrap,
     spUseWebCodeEditor,
     spAutoShowLog,
     spLogAutoJump2Bottom,
@@ -52,6 +53,7 @@ class AppConfigBackup {
     spWebDavEncryptPass,
     spWebDavAuto,
     wallpaperPrefKey,
+    spWebDavAllowSelfSigned,
   ];
 
   /// 账号槽位级设置，实际 key 形如 `${base}_$index`。

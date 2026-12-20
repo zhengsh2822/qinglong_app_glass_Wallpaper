@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_colors.dart';
 import '../theme.dart';
 import 'sort_triangle.dart';
 
@@ -11,7 +12,7 @@ Color sortActiveColor(BuildContext context) =>
 /// 排序默认描边灰：按主题模式（浅色=青底白半透明 / 白色=浅灰 / 赛博=深灰）
 Color sortInactiveColor(int themeMode) {
   if (themeMode == modeCyber || themeMode == modeDark) {
-    return const Color(0xFF4A4A5E);
+    return CyberColors.idleGray;
   }
   if (themeMode == modeWhite) return const Color(0xFFC7C7CC);
   return Colors.white.withValues(alpha: 0.65);

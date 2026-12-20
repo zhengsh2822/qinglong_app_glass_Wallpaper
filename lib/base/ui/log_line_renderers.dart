@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qinglong_app/base/app_colors.dart';
 import 'package:qinglong_app/base/http/api.dart';
 import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/theme.dart';
@@ -271,9 +272,10 @@ class _ImagePathCardState extends ConsumerState<_ImagePathCard> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: isCyber
-                        ? const Color(0xFF1A1A24)
-                        : CupertinoColors.white,
+                    color:
+                        isCyber
+                            ? CyberColors.surfaceRaised
+                            : CupertinoColors.white,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
                       color: borderColor.withValues(alpha: 0.4),
@@ -571,7 +573,7 @@ class _Base64ImageCardState extends State<_Base64ImageCard> {
                 },
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1A24),
+              color: CyberColors.surfaceRaised,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: const Color(0xFF00CCCC).withValues(alpha: 0.4),
@@ -677,7 +679,7 @@ class _AsciiArtCard extends StatelessWidget {
           },
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1A24),
+              color: CyberColors.surfaceRaised,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: const Color(0xFF00CCCC).withValues(alpha: 0.4),

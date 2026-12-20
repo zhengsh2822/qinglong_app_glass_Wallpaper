@@ -11,6 +11,7 @@ import 'package:qinglong_app/base/ui/glass_card.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/module/subscribe/add_subscribe_page.dart';
 import 'package:path/path.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 import 'package:qinglong_app/utils/download_dir_utils.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/base/ui/copyable_selectable_text.dart';
@@ -85,7 +86,9 @@ class _ScriptDownloadPageState extends ConsumerState<ScriptDownloadPage> {
       "请输入远程地址".toast();
       return;
     }
-    if (!controller.text.startsWith("http")) {
+    // 规范协议头：中文输入法可能打出「ｈｔｔｐｓ：//」或大写
+    final String url = normalizeUrlScheme(controller.text);
+    if (!url.startsWith("http")) {
       "请输入合法的远程地址".toast();
       return;
     }
@@ -99,11 +102,11 @@ class _ScriptDownloadPageState extends ConsumerState<ScriptDownloadPage> {
           contentType: "application/json",
         ),
       );
-      var response = await dio.get(controller.text.trim());
+      var response = await dio.get(url);
       EasyLoading.dismiss();
       if (response.statusCode == 200) {
         final path = await _localPath;
-        String fileName = basename(controller.text.trim());
+        String fileName = basename(url);
         File f = File(
           '$path/${DateTime.now().millisecondsSinceEpoch}_$fileName',
         );

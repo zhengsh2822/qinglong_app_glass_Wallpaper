@@ -41,7 +41,16 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
   /// 附加定时规则输入控制器（青龙 2.24+ 一任务多规则，Issue #3）
   final List<TextEditingController> _extraCronControllers = [];
 
+  /// 青龙 2.25+ 调度选项：跳过重复触发 / 排队时限（秒）/ 重启补跑回看（秒）
+  bool _skipIfPending = false;
+  final TextEditingController _maxQueueWaitController = TextEditingController();
+  final TextEditingController _catchupSecondsController =
+      TextEditingController();
+
   FocusNode focusNode = FocusNode();
+
+  /// 当前面板是否 2.25+（调度选项等新字段仅对新面板展示/提交）
+  bool get _is25 => SingleAccountPageState.isPanel25(context);
 
   @override
   void initState() {
@@ -54,6 +63,14 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
       // 编辑回填附加规则
       for (final String s in taskBean.extraSchedules ?? const []) {
         _extraCronControllers.add(TextEditingController(text: s));
+      }
+      // 2.25 调度选项回填（0 表示不限/关闭，不回填空文本）
+      _skipIfPending = taskBean.skipIfPending ?? false;
+      if (taskBean.maxQueueWait != null && taskBean.maxQueueWait! > 0) {
+        _maxQueueWaitController.text = taskBean.maxQueueWait.toString();
+      }
+      if (taskBean.catchupSeconds != null && taskBean.catchupSeconds! > 0) {
+        _catchupSecondsController.text = taskBean.catchupSeconds.toString();
       }
     } else {
       taskBean = TaskBean();
@@ -202,6 +219,80 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
                       ),
                     ),
                   ),
+                  // ── 青龙 2.25+ 调度选项（并发排队 / 跳过重复 / 重启补跑）──
+                  if (_is25) ...[
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const TitleWidget("跳过重复触发"),
+                              const SizedBox(height: 4),
+                              Text(
+                                "上一次触发仍在排队或运行时，跳过新的触发",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color:
+                                      ref
+                                          .watch(themeProvider)
+                                          .themeColor
+                                          .descColor(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Transform.scale(
+                          scale: 0.8,
+                          child: Switch(
+                            value: _skipIfPending,
+                            onChanged: (v) {
+                              setState(() => _skipIfPending = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    const TitleWidget("排队时限（秒）"),
+                    const SizedBox(height: 10),
+                    GlassTextField(
+                      controller: _maxQueueWaitController,
+                      hintText: "0 或留空表示不限，最大 86400",
+                      keyboardType: TextInputType.number,
+                      minLines: 1,
+                      textAlignVertical: TextAlignVertical.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      "排队等待超过该时长仍未开始执行时跳过本次触发",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ref.watch(themeProvider).themeColor.descColor(),
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    const TitleWidget("重启补跑回看（秒）"),
+                    const SizedBox(height: 10),
+                    GlassTextField(
+                      controller: _catchupSecondsController,
+                      hintText: "0 或留空表示关闭，最大 86400",
+                      keyboardType: TextInputType.number,
+                      minLines: 1,
+                      textAlignVertical: TextAlignVertical.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      "面板重启后补跑该时长内最近一次错过的触发",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ref.watch(themeProvider).themeColor.descColor(),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 30),
                   Visibility(
                     visible: !widget.hideUploadFile,
@@ -267,7 +358,36 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
       }
     }
 
+    // 2.25 调度选项：0~86400 整数，留空按 0（不限/关闭）处理
+    if (_is25) {
+      final String qw = _maxQueueWaitController.text.trim();
+      if (qw.isNotEmpty) {
+        final int? v = int.tryParse(qw);
+        if (v == null || v < 0 || v > 86400) {
+          "排队时限应为 0~86400 的整数".toast();
+          return;
+        }
+      }
+      final String cu = _catchupSecondsController.text.trim();
+      if (cu.isNotEmpty) {
+        final int? v = int.tryParse(cu);
+        if (v == null || v < 0 || v > 86400) {
+          "重启补跑回看应为 0~86400 的整数".toast();
+          return;
+        }
+      }
+    }
+
     commitReal();
+  }
+
+  /// 新建任务 503（PendingCronInstall）时响应体带 `{data:{id, saved:false}}`：
+  /// 任务已入库，只是调度规则暂时未注册成功（服务端会继续重试），返回任务 id
+  String? _pendingInstallId(HttpResponse<dynamic> response) {
+    if (response.code != 503) return null;
+    final dynamic data = response.extra?['data'];
+    if (data is Map && data['id'] != null) return data['id'].toString();
+    return null;
   }
 
   void commitReal() async {
@@ -299,6 +419,20 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
           .where((s) => s.isNotEmpty)
           .toList();
       taskBean.extraSchedules = extras;
+      final bool is25 = _is25;
+      final int? maxQueueWait =
+          is25 && _maxQueueWaitController.text.trim().isNotEmpty
+              ? int.tryParse(_maxQueueWaitController.text.trim())
+              : null;
+      final int? catchupSeconds =
+          is25 && _catchupSecondsController.text.trim().isNotEmpty
+              ? int.tryParse(_catchupSecondsController.text.trim())
+              : null;
+      if (is25) {
+        taskBean.skipIfPending = _skipIfPending;
+        taskBean.maxQueueWait = maxQueueWait;
+        taskBean.catchupSeconds = catchupSeconds;
+      }
 
       await EasyLoading.show(status: "提交中");
       if (!mounted) return;
@@ -311,13 +445,29 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
         id: taskBean.id,
         nId: taskBean.nId,
         extraSchedules: extras,
+        skipIfPending: is25 ? _skipIfPending : null,
+        maxQueueWait: maxQueueWait,
+        catchupSeconds: catchupSeconds,
       );
       await EasyLoading.dismiss();
       if (!mounted) return;
-      if (response.success) {
+      final String? pendingId = _pendingInstallId(response);
+      if (response.success || pendingId != null) {
         final bool editing =
             widget.taskBean?.sId != null && widget.taskBean!.sId!.isNotEmpty;
-        (editing ? "修改成功" : "新增成功").toast();
+        if (pendingId != null) {
+          // 2.25+：任务已入库但调度规则暂未注册成功，服务端会自动重试同步
+          "任务已保存，规则待同步（调度稍后自动重试）".toast();
+          taskBean.saved = false;
+          if (taskBean.id == null) {
+            taskBean.id = int.tryParse(pendingId);
+            if (taskBean.sId == null || taskBean.sId!.isEmpty) {
+              taskBean.sId = pendingId;
+            }
+          }
+        } else {
+          (editing ? "修改成功" : "新增成功").toast();
+        }
         ref
             .read(
               SingleAccountPageState.ofTaskProvider(context)(
@@ -341,6 +491,8 @@ class _AddTaskPageState extends ConsumerState<AddTaskPage>
     _nameController.dispose();
     _commandController.dispose();
     _cronController.dispose();
+    _maxQueueWaitController.dispose();
+    _catchupSecondsController.dispose();
     for (final TextEditingController c in _extraCronControllers) {
       c.dispose();
     }

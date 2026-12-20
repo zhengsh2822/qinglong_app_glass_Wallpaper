@@ -1,12 +1,19 @@
-import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:qinglong_app/agent/agent_capability.dart';
 import 'package:qinglong_app/agent/agent_protocol.dart';
 import 'package:qinglong_app/agent/agent_route_index.dart';
+import 'package:qinglong_app/base/http/api.dart';
 import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/http/url.dart';
+import 'package:qinglong_app/base/ui/tree/models/script_data.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
 import 'package:qinglong_app/main.dart' show getIt;
+import 'package:qinglong_app/module/env/env_bean.dart';
+import 'package:qinglong_app/module/home/system_bean.dart';
+import 'package:qinglong_app/module/others/task_log/task_log_bean.dart';
+import 'package:qinglong_app/module/task/task_bean.dart';
 
 const Map<String, dynamic> _emptySchema = <String, dynamic>{
   'type': 'object',
@@ -228,7 +235,12 @@ class AgentToolRegistry {
       byName(name)?.requiresConfirmation ?? true;
 }
 
-/// 参数化执行器：只走项目已有的 Http + Url，不拼 shell、不发起任意 HTTP。
+/// 参数化执行器：青龙接口一律经 Api 调用。
+///
+/// 按面板版本分支的接口知识只在数据层维护一份——任务列表的参数名、日志正文
+/// 与日志文件清单分别走哪个端点、运行实例的版本要求等，这里不再自行拼端点
+/// （曾经因此漂移：task_log 误用日志文件清单接口、新面板上搜索参数名不对）。
+/// 不拼 shell；除 server_status 与白名单内的 open_api 外不直接发起 HTTP。
 class QingLongToolExecutor {
   final int index;
   final Set<String> scopes;
@@ -261,7 +273,8 @@ class QingLongToolExecutor {
 
     try {
       final http = getIt<Http>(instanceName: index.toString());
-      final url = Url(index);
+      final api = Api(index);
+      final system = _systemBean();
       late HttpResponse<String> result;
 
       switch (name) {
@@ -278,73 +291,50 @@ class QingLongToolExecutor {
           );
           break;
         case 'list_tasks':
-          result = await http.get<String>(url.tasks, _query(<String, dynamic>{
-            'searchValue': args['search'],
-            'page': args['page'] ?? 1,
-            'size': args['limit'] ?? 20,
-          }));
-          break;
+          return await _listTasks(api, system, args);
         case 'today_runs':
-          result = await http.get<String>(
-              url.dashboardTopCount, const <String, String?>{});
+          result = await api.dashboardTopCount();
           break;
         case 'today_successes':
-          result = await http.get<String>(
-              url.dashboardSuccesses, const <String, String?>{});
+          result = await api.dashboardSuccesses();
           break;
         case 'today_failures':
-          result = await http.get<String>(
-              url.dashboardFailures, const <String, String?>{});
+          result = await api.dashboardFailures();
           break;
         case 'runtime_status':
-          result = await http.get<String>(
-              url.dashboardRuntime, const <String, String?>{});
+          result = await api.dashboardRuntime();
           break;
         case 'task_trend':
-          result = await http.get<String>(
-            url.dashboardTrend,
-            <String, String?>{'days': (args['days'] ?? 7).toString()},
+          result = await api.dashboardTrend(
+            days: _positiveInt(args['days'], 7),
           );
           break;
         case 'label_stats':
-          result = await http.get<String>(
-              url.dashboardLabels, const <String, String?>{});
+          result = await api.dashboardLabels();
           break;
         case 'task_instances':
-          result = await http.get<String>(
-              url.cronInstances(args['id']), const <String, String?>{});
+          if (!system.isUpperVersion2_22_0()) {
+            return _unsupported(system, '任务运行实例');
+          }
+          result = await api.cronInstances(args['id']);
           break;
         case 'list_envs':
-          result = await http.get<String>(url.envs, _query(<String, dynamic>{
-            'searchValue': args['search'],
-            'limit': args['limit'] ?? 20,
-          }));
-          break;
+          return await _listEnvs(api, args);
         case 'list_scripts':
-          result = await http.get<String>(
-              url.scripts, _query(<String, dynamic>{'limit': args['limit'] ?? 20}));
-          break;
+          return await _listScripts(api, args);
         case 'task_log': {
-          // 读「某个任务的运行日志」要走 /open/crons/:id/log；
-          // url.taskLog 是日志文件清单（/open/logs），只会返回目录列表。
-          final resp = await http.get<String>(
-              url.cronLogs(args['id']), const <String, String?>{});
+          // 任务日志正文：/crons/:id/log（与实时日志页同源），不是日志文件清单。
+          final resp = await api.inTimeLog('${args['id'] ?? ''}');
           if (!resp.success) {
             result = resp;
             break;
           }
-          // 日志结论在末尾，保留尾部而不是开头。
-          return sanitizeToolOutput(resp.bean ?? '',
-              maxChars: 6000, keepTail: true);
+          return _tail(resp.bean);
         }
         case 'list_logs': {
-          final resp =
-              await http.get<String>(url.taskLog, const <String, String?>{});
-          if (!resp.success) {
-            result = resp;
-            break;
-          }
-          return formatLogList(resp.bean ?? '', args);
+          final resp = await api.taskLog();
+          if (!resp.success) return _failure(resp);
+          return formatLogList(resp.bean ?? const <TaskLogBean>[], args);
         }
         case 'read_log': {
           var file = (args['file']?.toString() ?? '').trim();
@@ -352,30 +342,22 @@ class QingLongToolExecutor {
           final date = (args['date']?.toString() ?? '').trim();
           if (file.isEmpty) {
             if (keyword.isEmpty) return 'file 与 keyword 至少给一个';
-            final listResp =
-                await http.get<String>(url.taskLog, const <String, String?>{});
-            if (!listResp.success) {
-              result = listResp;
-              break;
-            }
-            file = findLogKey(listResp.bean ?? '', keyword, date);
+            final listResp = await api.taskLog();
+            if (!listResp.success) return _failure(listResp);
+            file = findLogKey(listResp.bean ?? const <TaskLogBean>[], keyword, date);
             if (file.isEmpty) {
               return '没有找到匹配的日志文件，请换一个 keyword 或 date（如 2026-11-13）。';
             }
           }
           final slash = file.lastIndexOf('/');
           final dir = slash >= 0 ? file.substring(0, slash) : '';
-          final name = slash >= 0 ? file.substring(slash + 1) : file;
-          final resp = await http.get<String>(
-            '${url.taskLogDetail}detail',
-            <String, String?>{'path': dir, 'file': name},
-          );
+          final logName = slash >= 0 ? file.substring(slash + 1) : file;
+          final resp = await api.taskLogDetail(logName, dir);
           if (!resp.success) {
             result = resp;
             break;
           }
-          return sanitizeToolOutput(resp.bean ?? '',
-              maxChars: 6000, keepTail: true);
+          return _tail(resp.bean);
         }
         case 'open_api': {
           final method = (args['method']?.toString() ?? '').toUpperCase();
@@ -447,34 +429,13 @@ class QingLongToolExecutor {
           }
           break;
         }
-        case 'run_task': {
-          final runResp =
-              await http.put<String>(url.runTasks, <dynamic>[args['id']]);
-          if (!runResp.success) {
-            result = runResp;
-            break;
-          }
-          // 青龙 run 接口只返回 accepted、响应体常为空；补读任务日志，
-          // 让模型能总结真实执行结果，而不是「返回体为空」。
-          var logText = '';
-          for (var attempt = 0; attempt < 2; attempt++) {
-            await Future<void>.delayed(
-                Duration(seconds: attempt == 0 ? 4 : 3));
-            final logResp = await http.get<String>(
-                url.cronLogs(args['id']), const <String, String?>{});
-            final body = logResp.bean ?? '';
-            if (logResp.success && body.trim().isNotEmpty) {
-              logText = sanitizeToolOutput(body, maxChars: 2000);
-              break;
-            }
-          }
-          return logText.isEmpty
-              ? '任务已提交运行（accepted），但暂时读不到日志；请稍后再查任务日志。'
-              : '任务已提交运行（accepted）。最新日志：\n$logText';
+        case 'run_task':
+          return await _runTask(api, args);
+        case 'stop_task': {
+          final resp = await api.stopTasks(<String>['${args['id'] ?? ''}']);
+          if (!resp.success) return _failure(resp);
+          return '已提交停止请求。';
         }
-        case 'stop_task':
-          result = await http.put<String>(url.stopTasks, <dynamic>[args['id']]);
-          break;
         default:
           return '工具尚未实现：$name';
       }
@@ -488,80 +449,239 @@ class QingLongToolExecutor {
     }
   }
 
+  /// 槽位尚未登记面板版本（如刚添加账号）时按最低版本处理：所有门控为 false。
+  SystemBean _systemBean() {
+    final accountName = index.toString();
+    if (getIt.isRegistered<SystemBean>(instanceName: accountName)) {
+      return getIt<SystemBean>(instanceName: accountName);
+    }
+    return SystemBean();
+  }
+
+  static String _failure(HttpResponse<dynamic> resp) =>
+      '调用失败(code=${resp.code})：${resp.message ?? ''}';
+
+  static String _unsupported(SystemBean system, String feature) =>
+      '当前面板版本（${system.version ?? '未知'}）不支持$feature，'
+      '需要青龙 2.22.0 及以上。';
+
+  /// 日志结论在末尾：空日志给出明确说明，否则只保留尾部。
+  static String _tail(String? body) {
+    final text = body ?? '';
+    if (text.trim().isEmpty) return '日志为空。';
+    return sanitizeToolOutput(text, maxChars: 6000, keepTail: true);
+  }
+
+  static int _positiveInt(dynamic value, int fallback) {
+    final parsed =
+        value is int ? value : int.tryParse('${value ?? ''}') ?? fallback;
+    return parsed < 1 ? fallback : parsed;
+  }
+
+  static String _taskState(TaskBean task) {
+    if (task.status == 0) return '运行中';
+    if (task.status == 3) return '排队中';
+    if (task.isDisabled == 1 || task.status == 2) return '已禁用';
+    if (task.status == 1) return '空闲中';
+    return '未知';
+  }
+
+  /// 任务定义列表。2.13.9 起任务列表接口的搜索参数改名且分页参数不同，
+  /// 这里复用 App 任务页的取法（数据层按版本分支），再在本地匹配与分页。
+  static Future<String> _listTasks(
+    Api api,
+    SystemBean system,
+    Map<String, dynamic> args,
+  ) async {
+    final search = (args['search']?.toString() ?? '').trim().toLowerCase();
+    final page = _positiveInt(args['page'], 1);
+    final limit = _positiveInt(args['limit'], 20);
+
+    final HttpResponse<dynamic> resp;
+    final List<TaskBean> tasks;
+    if (system.isUpperVersion2_13_9()) {
+      final r = await api.crons2_13_09();
+      resp = r;
+      tasks = r.bean?.data ?? const <TaskBean>[];
+    } else {
+      final r = await api.crons();
+      resp = r;
+      tasks = r.bean ?? const <TaskBean>[];
+    }
+    if (!resp.success) return _failure(resp);
+
+    var matched = tasks
+        .where((t) =>
+            search.isEmpty || (t.name ?? '').toLowerCase().contains(search))
+        .toList();
+    final total = matched.length;
+    final start = (page - 1) * limit;
+    matched = start >= total
+        ? const <TaskBean>[]
+        : matched.sublist(start, math.min(start + limit, total));
+
+    final buffer = StringBuffer();
+    if (total == 0) {
+      return search.isEmpty
+          ? '当前面板没有任务。'
+          : '没有名称包含「$search」的任务。';
+    }
+    buffer.writeln(
+      '共 $total 个任务${search.isEmpty ? '' : '（名称包含「$search」）'}，'
+      '第 $page 页，本页 ${matched.length} 条：',
+    );
+    for (final task in matched) {
+      buffer.writeln('id=${task.id ?? task.sId ?? ''}｜${task.name}');
+      buffer.writeln(
+          '  状态：${_taskState(task)}｜定时：${task.schedule}');
+      final extra = task.extraSchedules;
+      if (extra != null && extra.isNotEmpty) {
+        buffer.writeln('  附加定时：${extra.join('，')}');
+      }
+      buffer.writeln('  命令：${task.command}');
+    }
+    return sanitizeToolOutput(buffer.toString());
+  }
+
+  /// 环境变量只输出元数据，不携带 value（值里常有密钥）。
+  static Future<String> _listEnvs(
+    Api api,
+    Map<String, dynamic> args,
+  ) async {
+    final search = (args['search']?.toString() ?? '').trim().toLowerCase();
+    final limit = _positiveInt(args['limit'], 20);
+    final resp = await api.envs('');
+    if (!resp.success) return _failure(resp);
+
+    final all = resp.bean ?? const <EnvBean>[];
+    var list = all
+        .where((e) =>
+            search.isEmpty ||
+            (e.name ?? '').toLowerCase().contains(search) ||
+            (e.remarks ?? '').toLowerCase().contains(search))
+        .toList();
+    final total = list.length;
+    list = list.sublist(0, math.min(limit, list.length));
+
+    final buffer = StringBuffer();
+    buffer.writeln('共 $total 个环境变量，展示 ${list.length} 条（值已隐藏）：');
+    for (final env in list) {
+      buffer.writeln(
+          'id=${env.id ?? env.sId ?? ''}｜${env.name}｜${env.status == 0 ? '已启用' : '已禁用'}');
+      final remarks = (env.remarks ?? '').trim();
+      if (remarks.isNotEmpty) buffer.writeln('  备注：$remarks');
+    }
+    return sanitizeToolOutput(buffer.toString());
+  }
+
+  /// 脚本树拍平成路径清单，不读取正文。
+  static Future<String> _listScripts(
+    Api api,
+    Map<String, dynamic> args,
+  ) async {
+    final limit = _positiveInt(args['limit'], 20);
+    final resp = await api.scripts();
+    if (!resp.success) return _failure(resp);
+
+    final lines = <String>[];
+    void walk(List<ScriptData> nodes) {
+      for (final node in nodes) {
+        if (lines.length >= limit) return;
+        lines.add(
+            '${node.key}${node.type == 'directory' ? '/  (目录)' : '  (脚本)'}');
+        walk(node.children);
+      }
+    }
+
+    walk(resp.bean ?? const <ScriptData>[]);
+    final buffer = StringBuffer()
+      ..writeln('脚本与目录清单（按树顺序，最多展示 $limit 条，不含正文）：');
+    lines.forEach(buffer.writeln);
+    return buffer.toString();
+  }
+
+  /// 运行任务后读取日志前的等待（任务刚提交时日志往往还没写出来）。
+  @visibleForTesting
+  static List<Duration> runLogWaits = const <Duration>[
+    Duration(seconds: 4),
+    Duration(seconds: 3),
+  ];
+
+  /// 运行任务：青龙 run 接口只返回 accepted、响应体常为空；补读任务日志，
+  /// 让模型能总结真实执行结果，而不是「返回体为空」。
+  static Future<String> _runTask(Api api, Map<String, dynamic> args) async {
+    final id = '${args['id'] ?? ''}';
+    final runResp = await api.startTasks(<String>[id]);
+    if (!runResp.success) return _failure(runResp);
+
+    var logText = '';
+    for (final delay in runLogWaits) {
+      await Future<void>.delayed(delay);
+      final logResp = await api.inTimeLog(id);
+      final body = logResp.bean ?? '';
+      if (logResp.success && body.trim().isNotEmpty) {
+        logText = sanitizeToolOutput(body, maxChars: 2000);
+        break;
+      }
+    }
+    return logText.isEmpty
+        ? '任务已提交运行（accepted），但暂时读不到日志；请稍后再查任务日志。'
+        : '任务已提交运行（accepted）。最新日志：\n$logText';
+  }
+
   /// 按任务名/日期找最新的日志文件 key。
-  static String findLogKey(String raw, String keyword, String date) {
-    try {
-      final decoded = jsonDecode(raw);
-      final keys = <String>[];
-      if (decoded is Map && decoded['data'] is List) {
-        for (final dir in decoded['data'] as List) {
-          if (dir is! Map) continue;
-          final children = dir['children'];
-          if (children is! List) continue;
-          for (final file in children) {
-            if (file is! Map) continue;
-            final key = file['key']?.toString() ?? '';
-            if (key.isEmpty) continue;
-            if (keyword.isNotEmpty && !key.contains(keyword)) continue;
-            if (date.isNotEmpty && !key.contains(date)) continue;
-            keys.add(key);
-          }
-        }
-      }
-      if (keys.isEmpty) return '';
-      keys.sort((a, b) => b.compareTo(a));
-      return keys.first;
-    } catch (_) {
-      return '';
-    }
+  static String findLogKey(List<TaskLogBean> logs, String keyword, String date) {
+    final keys = _logEntries(logs)
+        .map((entry) => entry.key)
+        .where((key) =>
+            (keyword.isEmpty || key.contains(keyword)) &&
+            (date.isEmpty || key.contains(date)))
+        .toList();
+    if (keys.isEmpty) return '';
+    keys.sort((a, b) => b.compareTo(a));
+    return keys.first;
   }
 
-  /// 把 /open/logs 的目录树压成扁平文件列表（按时间倒序）。
-  static String formatLogList(String raw, Map<String, dynamic> args) {
-    try {
-      final decoded = jsonDecode(raw);
-      final items = <Map<String, dynamic>>[];
-      if (decoded is Map && decoded['data'] is List) {
-        for (final dir in decoded['data'] as List) {
-          if (dir is! Map) continue;
-          final children = dir['children'];
-          if (children is! List) continue;
-          for (final file in children) {
-            if (file is Map) items.add(Map<String, dynamic>.from(file));
-          }
-        }
-      }
-      final keyword = args['keyword']?.toString() ?? '';
-      var list = items
-          .where((e) =>
-              keyword.isEmpty ||
-              (e['key']?.toString() ?? '').contains(keyword))
-          .toList()
-        ..sort((a, b) =>
-            (b['key']?.toString() ?? '').compareTo(a['key']?.toString() ?? ''));
-      final limit = args['limit'] is int
-          ? args['limit'] as int
-          : int.tryParse(args['limit']?.toString() ?? '') ?? 40;
-      final total = list.length;
-      if (list.length > limit) list = list.sublist(0, limit);
-      final buffer = StringBuffer(
-          '共 $total 个日志文件（按时间倒序，展示 ${list.length} 条）：\n');
-      for (final item in list) {
-        buffer.writeln('${item['key']}  (${item['size'] ?? 0} 字节)');
-      }
-      return buffer.toString();
-    } catch (_) {
-      return '日志列表解析失败';
+  /// 把日志目录树压成扁平文件列表（按时间倒序）。
+  static String formatLogList(List<TaskLogBean> logs, Map<String, dynamic> args) {
+    final keyword = args['keyword']?.toString() ?? '';
+    var list = _logEntries(logs)
+        .where((entry) => keyword.isEmpty || entry.key.contains(keyword))
+        .toList()
+      ..sort((a, b) => b.key.compareTo(a.key));
+    final limit = _positiveInt(args['limit'], 40);
+    final total = list.length;
+    list = list.sublist(0, math.min(limit, list.length));
+
+    final buffer = StringBuffer(
+        '共 $total 个日志文件（按时间倒序，展示 ${list.length} 条）：\n');
+    for (final entry in list) {
+      buffer.writeln(entry.time.isEmpty
+          ? entry.key
+          : '${entry.key}  (${entry.time})');
     }
+    return buffer.toString();
   }
 
-  static Map<String, String?> _query(Map<String, dynamic> args) {
-    final out = <String, String?>{};
-    args.forEach((key, value) {
-      if (value != null) out[key] = value.toString();
-    });
-    return out;
+  /// 目录树里每个文件的 key 与修改时间；目录本身不是日志文件，跳过。
+  static List<_LogEntry> _logEntries(List<TaskLogBean> logs) {
+    final entries = <_LogEntry>[];
+    for (final dir in logs) {
+      for (final child in dir.children ?? const <Children>[]) {
+        final key = child.key ?? '';
+        if (key.isEmpty) continue;
+        entries.add(_LogEntry(key, (child.value ?? '').trim()));
+      }
+    }
+    return entries;
   }
+}
+
+class _LogEntry {
+  final String key;
+  final String time;
+
+  const _LogEntry(this.key, this.time);
 }
 
 /// 共享脱敏规则：所有后端与工具结果都经过它，日志/脚本内容按不可信数据处理。

@@ -412,6 +412,83 @@ class Url {
         : "/api/crons/${id.toString()}/logs";
   }
 
+  // ==== 青龙 2.25.0 新增 ====
+  // GET 预览 cron 表达式未来 3 次运行时间（?schedule=）
+  get cronsPreview =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/crons/preview"
+          : "/api/crons/preview";
+
+  // GET 某任务的触发记录（?limit=&offset=/beforeTime+beforeId/ids/withQueueWait=）
+  cronTriggers(dynamic id) {
+    return getIt<UserInfoViewModel>(
+          instanceName: index.toString(),
+        ).useSecretLogined
+        ? "/open/crons/${id.toString()}/triggers"
+        : "/api/crons/${id.toString()}/triggers";
+  }
+
+  // GET 某任务近 7 天每日结果
+  cronDailyResults(dynamic id) {
+    return getIt<UserInfoViewModel>(
+          instanceName: index.toString(),
+        ).useSecretLogined
+        ? "/open/crons/${id.toString()}/daily-results"
+        : "/api/crons/${id.toString()}/daily-results";
+  }
+
+  // GET 仪表盘「今日定时调度」异常明细
+  // （?source=panel|system&kind=missing|skipped|unconfirmed&at=&page=&revision=&live=）
+  get dashboardScheduleAnomalies =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/dashboard/schedule-anomalies"
+          : "/api/dashboard/schedule-anomalies";
+
+  // GET 日志目录分页（?path=&after=&search=&folders=）
+  get logsEntries =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/logs/entries"
+          : "/api/logs/entries";
+
+  // POST 日志目录版本校验（body: [[path, version], ...]）
+  get logsEntriesCheck =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/logs/entries/check"
+          : "/api/logs/entries/check";
+
+  // GET 脚本目录分页（?path=&after=&search=&folders=）
+  get scriptsEntries =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/scripts/entries"
+          : "/api/scripts/entries";
+
+  // POST 脚本目录版本校验（body: [[path, version], ...]）
+  get scriptsEntriesCheck =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/scripts/entries/check"
+          : "/api/scripts/entries/check";
+
+  // POST 依赖异步刷新（body: {type: 'nodejs' | 'python3'}；已有任务在跑返回 HTTP 409）
+  get dependenciesRefresh =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/dependencies/refresh"
+          : "/api/dependencies/refresh";
+
+  // GET 当前依赖刷新任务（job | null）
+  get dependenciesRefreshActive =>
+      getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
+          ? "/open/dependencies/refresh/active"
+          : "/api/dependencies/refresh/active";
+
+  // GET 依赖刷新任务进度（id 为 uuid）
+  dependenciesRefreshJob(String id) {
+    return getIt<UserInfoViewModel>(
+          instanceName: index.toString(),
+        ).useSecretLogined
+        ? "/open/dependencies/refresh/$id"
+        : "/api/dependencies/refresh/$id";
+  }
+
   get dashboardOverview =>
       getIt<UserInfoViewModel>(instanceName: index.toString()).useSecretLogined
           ? "/open/dashboard/overview"

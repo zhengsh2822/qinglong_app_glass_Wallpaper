@@ -1,9 +1,9 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qinglong_app/base/base_viewmodel.dart';
+import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/routes.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/sp_const.dart';
@@ -18,7 +18,8 @@ import 'package:qinglong_app/base/ui/slidable_close_notifier.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/config/config_page.dart';
 import 'package:qinglong_app/module/env/env_page.dart';
-import 'package:qinglong_app/module/home/version_history_bean.dart';
+import 'package:qinglong_app/module/home/panel_version_history.dart';
+import 'package:qinglong_app/module/home/system_bean.dart';
 import 'package:qinglong_app/module/others/other_page.dart';
 import 'package:qinglong_app/module/others/about_page.dart';
 import 'package:qinglong_app/module/task/task_page.dart';
@@ -44,14 +45,21 @@ class HomePageState extends ConsumerState<HomePage> {
   // 惰性初始化：initial 值需读 provider，等首次 build 再建
   ValueNotifier<double>? _navTravel;
 
+  /// 本账号的 Http：用来挂「面板证书被允许」的回调
+  Http? _http;
+
   @override
   void initState() {
     super.initState();
+    _slot = SingleAccountPageState.of(context)?.index ?? 0;
+    _slots[_slot] = this;
     SingleAccountPageState.of(context)?.registerICloud();
     SingleAccountPageState.of(context)
         ?.registerHttp(SingleAccountPageState.ofUserInfo(context).host!);
+    _http = SingleAccountPageState.ofHttp(context);
+    _http?.onSelfSignedTrustGranted = _onSelfSignedTrustGranted;
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      getSystemBean(context);
+      _ensureSystemBean(notify: true);
     });
     // 主动提醒新版安装包：启动后延迟 5 秒检查一次 GitHub，
     // 同一 release 只提醒一次（检测到新包即写入 SP，下次启动不再重复）
@@ -62,34 +70,64 @@ class HomePageState extends ConsumerState<HomePage> {
     });
   }
 
-  static void updateVersionHistory(VersionHistoryBean versionHistoryBean) {
-    String json = SpUtil.getString(spVersioCodeHistory, defValue: "[]");
-    List<dynamic> temp = jsonDecode(json) as List<dynamic>;
-    temp.add(versionHistoryBean.toJson());
-    SpUtil.putString(spVersioCodeHistory, jsonEncode(temp));
-  }
-
-  static String? getCurrentVersion(String? host) {
-    if (host != null && host.isNotEmpty) {
-      String json = SpUtil.getString(spVersioCodeHistory, defValue: "[]");
-
-      List<dynamic> temp = jsonDecode(json) as List<dynamic>;
-
-      if (temp.isNotEmpty) {
-        var list = temp.map((e) => VersionHistoryBean.fromJson(e)).toList();
-
-        String? version = list
-            .firstWhere(
-              (element) => element.host == host,
-              orElse: () {
-                return VersionHistoryBean();
-              },
-            )
-            .version;
-        return version;
+  /// 用户在确认弹窗里允许了面板的自签证书。
+  ///
+  /// 之前取版本号失败时登记的是兜底版本 2.10.13（会走旧接口），所以先重新取
+  /// 版本号，再把停在失败态、或还在用兜底版本加载的主页面重新拉起来。
+  Future<void> _onSelfSignedTrustGranted() async {
+    if (!mounted) return;
+    await _ensureSystemBean(notify: true);
+    if (!mounted) return;
+    final String name = getProviderName(context);
+    final List<BaseViewModel> viewModels = <BaseViewModel>[
+      ref.read(SingleAccountPageState.ofTaskProvider(context)(name)),
+      ref.read(SingleAccountPageState.ofEnvProvider(context)(name)),
+      ref.read(SingleAccountPageState.ofConfigProvider(context)(name)),
+    ];
+    for (final vm in viewModels) {
+      if (vm.currentState == PageState.failed ||
+          vm.currentState == PageState.loading) {
+        vm.retry(context);
       }
     }
-    return null;
+  }
+
+  /// 各账号槽位对应的 HomePageState（按槽位下标）。推入导航栈的页面（脚本
+  /// 历史、面板升级等）往上找不到 HomePage 祖先，它们的「重试」经
+  /// [SingleAccountPageState.retry] → [refreshSystemBean] 回到这里。
+  static final Map<int, HomePageState> _slots = <int, HomePageState>{};
+
+  /// 版本号取失败时的提示。只提示当前账号：后台账号在切过去之前不该被
+  /// toast 打扰（切过去后失败页自己会显示原因和「重试」）。
+  static const String versionFetchFailedTip = "面板版本号获取失败，连接恢复后点「重试」重新获取";
+
+  /// 本账号所在的槽位下标（initState 时确定）。
+  late final int _slot;
+
+  /// 页面「重试」前的入口：该账号的版本号还没自动取到过（启动时取失败，
+  /// 暂按历史记录或兜底版本运行）就静默重取一次，取到后本账号后面的请求
+  /// 立即按真实版本走；已经取到过则不发请求。
+  static Future<void> refreshSystemBean(int slot) async {
+    final HomePageState? home = _slots[slot];
+    if (home == null || !home.mounted || home._systemBeanAutoFetched) return;
+    await home._ensureSystemBean(notify: false);
+  }
+
+  /// 该账号当前登记的版本号是不是面板自动取到的（false = 取失败后按记录/
+  /// 兜底值或用户手填的版本运行）。
+  bool get _systemBeanAutoFetched {
+    final String name = _slot.toString();
+    if (!getIt.isRegistered<SystemBean>(instanceName: name)) return false;
+    return getIt<SystemBean>(instanceName: name).fromAutoGet ?? false;
+  }
+
+  /// 同一时刻只发一个取版本号的请求，后到的（如重试时的静默刷新）等同一个结果。
+  Future<void>? _systemBeanRequest;
+
+  Future<void> _ensureSystemBean({required bool notify}) {
+    return _systemBeanRequest ??= _getSystemBean(
+      notify: notify,
+    ).whenComplete(() => _systemBeanRequest = null);
   }
 
   bool getSystemBeanSuccess = false;
@@ -99,87 +137,6 @@ class HomePageState extends ConsumerState<HomePage> {
       getSystemBeanSuccess = true;
     });
   }
-
-  void getSystemBean(BuildContext context) async {
-    var bean = await SingleAccountPageState.ofApi(context).system();
-    if (!context.mounted) return;
-
-    if (!bean.success) {
-      String? host = SingleAccountPageState.ofUserInfo(context).host;
-
-      String? version = getCurrentVersion(host);
-
-      if (version == null || version.isEmpty) {
-        "获取版本号失败，请前往应用设置中添加".toast();
-        updateVersionHistory(
-          VersionHistoryBean(
-            host: SingleAccountPageState.ofUserInfo(context).host,
-            version: "2.10.13",
-          ),
-        );
-        SingleAccountPageState.of(context)
-            ?.registerSystemBean(bean.bean?.version ?? "2.10.13", false);
-        updateSystemBean();
-        return;
-      }
-    }
-
-    if (bean.bean == null || bean.bean?.version == null) {
-      //从历史记录里找版本号
-      String? host = SingleAccountPageState.ofUserInfo(context).host;
-
-      String? version = getCurrentVersion(host);
-
-      if (version != null && version.isNotEmpty) {
-        SingleAccountPageState.of(context)?.registerSystemBean(version, false);
-        updateSystemBean();
-        return;
-      }
-
-      "获取版本号失败，请手动配置".toast();
-      // 取消 = 使用默认版本 2.10.13（与原弹窗行为一致）
-      final String? input = await showInputDialog(
-        context,
-        title: "请输入版本号:",
-        hintText: "请输入版本号",
-        autofocus: false,
-      );
-      if (!context.mounted) return;
-      if (input == null) {
-        "已默认为2.10.13版本".toast();
-        updateVersionHistory(
-          VersionHistoryBean(host: host, version: "2.10.13"),
-        );
-        SingleAccountPageState.of(context)
-            ?.registerSystemBean(bean.bean?.version ?? "2.10.13", false);
-        updateSystemBean();
-        return;
-      }
-      updateVersionHistory(
-        VersionHistoryBean(host: host, version: input.trim()),
-      );
-      SingleAccountPageState.of(context)
-          ?.registerSystemBean(input.trim(), false);
-      updateSystemBean();
-    } else {
-      SingleAccountPageState.of(context)
-          ?.registerSystemBean(bean.bean?.version ?? "2.10.13", true);
-      updateSystemBean();
-    }
-  }
-
-  @override
-  void dispose() {
-    _navTravel?.dispose();
-    MultiAccountPageState.clearAction();
-    super.dispose();
-  }
-
-  /// 长按「我的」→ 账号切换弹层（与配置文件长按弹层同款组件，
-  /// 弹簧动效/拖拽收起/取消胶囊由 showSpringSheet 内置）
-  /// 弹层重入防抖：长按手势会触发两次 onLongTapItem（间隔 ~30ms，组件双报），
-  /// 不防抖会压入两张叠着的弹层路由（翻两次才能关完）
-  DateTime? _lastSheetAt;
 
   GlobalKey<TaskPageState> taskKey = GlobalKey();
   GlobalKey<EnvPageState> envKey = GlobalKey();
@@ -234,6 +191,99 @@ class HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  /// 取面板版本号并登记为该账号的 SystemBean，登记完放行首页加载。
+  ///
+  /// [notify] 为 true（启动、允许自签证书后）时，取失败会提示当前账号的
+  /// 用户；页面「重试」前的静默刷新传 false——失败页自己会显示原因。
+  /// 取到的版本号会写进本地记录；取失败时按该面板的记录（没有则兜底
+  /// 2.10.13）运行，但不把兜底值写成记录，重试时再取。
+  Future<void> _getSystemBean({required bool notify}) async {
+    var bean = await SingleAccountPageState.ofApi(context).system();
+    if (!mounted) return;
+
+    final String? host = SingleAccountPageState.ofUserInfo(context).host;
+    final String fetched = bean.success ? (bean.bean?.version ?? "").trim() : "";
+    final bool certRejected = bean.code == Http.codeCertificateRejected;
+    final bool canNotify = notify && !certRejected && _isCurrentAccount;
+
+    if (fetched.isNotEmpty) {
+      PanelVersionHistory.record(host, fetched);
+      _registerSystemBean(fetched, autoGet: true);
+      return;
+    }
+
+    final String? recorded = PanelVersionHistory.lookup(host);
+    if (recorded != null) {
+      _registerSystemBean(recorded, autoGet: false);
+      // 面板连得上、只是没报版本号（旧版面板）：按记录运行就行，重试也不会有
+      // 变化，不提示；只有请求本身失败才提示去点「重试」
+      if (canNotify && !bean.success) versionFetchFailedTip.toast();
+      return;
+    }
+
+    if (!bean.success || certRejected || !notify) {
+      // 没有任何记录：先按兜底版本运行。不把兜底值写进记录——它不是面板的
+      // 真实版本，写进去之后设置页会把它显示成「上次用的版本」。
+      // 证书校验失败时真正的版本号要等用户允许自签证书后才取得到（见
+      // _onSelfSignedTrustGranted），证书提示已经说明原因，这里不再叠一条。
+      if (canNotify) versionFetchFailedTip.toast();
+      _registerSystemBean(PanelVersionHistory.fallbackVersion, autoGet: false);
+      return;
+    }
+
+    // 面板连得上但没返回版本号（旧版面板）：让用户手动填一次
+    if (_isCurrentAccount) "获取版本号失败，请手动配置".toast();
+    // 取消 = 使用默认版本 2.10.13（与原弹窗行为一致）
+    final String? input = await showInputDialog(
+      context,
+      title: "请输入版本号:",
+      hintText: "请输入版本号",
+      autofocus: false,
+    );
+    if (!mounted) return;
+    final String version = input?.trim() ?? "";
+    if (version.isEmpty) {
+      "已默认为2.10.13版本".toast();
+      // 用户明确选了默认版本：记下来，下次启动不再询问
+      PanelVersionHistory.record(host, PanelVersionHistory.fallbackVersion);
+      _registerSystemBean(
+        PanelVersionHistory.fallbackVersion,
+        autoGet: false,
+      );
+      return;
+    }
+    PanelVersionHistory.record(host, version);
+    _registerSystemBean(version, autoGet: false);
+  }
+
+  /// 本账号是否就是用户正在看的那个（IndexedStack 里其余账号在后台）。
+  bool get _isCurrentAccount => MultiAccountPageState.currentAccountIndex == _slot;
+
+  void _registerSystemBean(String version, {required bool autoGet}) {
+    SingleAccountPageState.of(context)?.registerSystemBean(version, autoGet);
+    updateSystemBean();
+  }
+
+  @override
+  void dispose() {
+    // 只摘掉自己挂的回调：Http 可能已被新注册的实例替换
+    final Http? http = _http;
+    if (http != null &&
+        http.onSelfSignedTrustGranted == _onSelfSignedTrustGranted) {
+      http.onSelfSignedTrustGranted = null;
+    }
+    _navTravel?.dispose();
+    if (identical(_slots[_slot], this)) _slots.remove(_slot);
+    MultiAccountPageState.clearAction();
+    super.dispose();
+  }
+
+  /// 长按「我的」→ 账号切换弹层（与配置文件长按弹层同款组件，
+  /// 弹簧动效/拖拽收起/取消胶囊由 showSpringSheet 内置）
+  /// 弹层重入防抖：长按手势会触发两次 onLongTapItem（间隔 ~30ms，组件双报），
+  /// 不防抖会压入两张叠着的弹层路由（翻两次才能关完）
+  DateTime? _lastSheetAt;
+
   /// 长按「我的」→ 账号切换弹层（弹簧动效/拖拽收起由 showSpringSheet 内置）
   void _showAccountSheet() {
     final DateTime now = DateTime.now();
@@ -276,6 +326,7 @@ class HomePageState extends ConsumerState<HomePage> {
                   userInfo.password!,
                   true,
                   userInfo.alias,
+                  allowSelfSigned: userInfo.allowSelfSigned,
                 );
                 var response = await loginHelper.login(context);
                 if (!mounted) return;
@@ -487,7 +538,8 @@ class HomePageState extends ConsumerState<HomePage> {
         shape: cyberShape(30),
         appearance: const LiquidGlassAppearance(
           // 底色不透明度 0x99(约60%)：40% 太透看不清文案、70% 偏实，取中间值
-          color: Color(0x9912121A),
+          // 色值 = CyberColors.cardBg 的 60%；这里是 const，没法引用常量再改透明度
+          color: Color(0x99121212),
           // 模糊值 1：降低底部导航毛玻璃模糊（对齐主题版 2026-11-23 调参）
           blur: LiquidGlassBlur(sigmaX: 1, sigmaY: 1),
           shadow: LiquidGlassShadow(blur: 9, opacity: 0.2),

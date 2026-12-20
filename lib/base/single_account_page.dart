@@ -1,4 +1,7 @@
 
+import 'dart:async';
+
+import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/http/api.dart';
@@ -6,10 +9,12 @@ import 'package:qinglong_app/base/http/http.dart';
 import 'package:qinglong_app/base/http/url.dart';
 import 'package:qinglong_app/base/multi_account_userinfo_viewmodel.dart';
 import 'package:qinglong_app/base/userinfo_viewmodel.dart';
+import 'package:qinglong_app/base/wait_within.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/appkey/appkey_viewmodel.dart';
 import 'package:qinglong_app/module/config/config_viewmodel.dart';
 import 'package:qinglong_app/module/env/env_viewmodel.dart';
+import 'package:qinglong_app/module/home/home_page.dart';
 import 'package:qinglong_app/module/home/system_bean.dart';
 import 'package:qinglong_app/module/others/dependencies/dependency_viewmodel.dart';
 import 'package:qinglong_app/module/subscribe/subscribe_viewmodel.dart';
@@ -212,6 +217,80 @@ class SingleAccountPageState extends State<SingleAccountPage> {
     return getIt<Http>(instanceName: index.toString());
   }
 
+  /// 页面「重试」按钮统一入口（失败态 / 空态 / 各页面自定义的重试都走这里）：
+  /// 1. 该账号的面板版本号还没自动取到过（启动时取失败，暂按记录或兜底版本
+  ///    运行）→ 先静默重取一次，取到后本账号后面的请求立即按真实版本走；
+  /// 2. 重新允许证书校验失败的确认弹窗：弹窗点过「取消」后同一批请求不再
+  ///    连环弹，用户主动重试是新的意图，要再问一次（见 [Http.resetCertificatePrompt]）；
+  /// 3. 执行页面自己的重试。
+  ///
+  /// 第 1 步最多等 [versionRefreshWait]：面板不可达（丢包要等连接超时，一次
+  /// 请求就是几十秒）时到点先放行第 3 步，不让「重试」被拖成两倍时长。等待
+  /// 期间页面还停在失败态、「重试」按钮还能点：超过 300ms 才显示「重试中」，
+  /// 连点只处理一次。
+  /// 当前上下文所属账号的面板是否青龙 2.25+（版本未取到或异常时按 false）。
+  /// 2.25 新能力门控统一走这里，避免各页面重复复制 try/catch + getIt 逻辑。
+  static bool isPanel25(BuildContext context) {
+    try {
+      return getIt<SystemBean>(
+        instanceName: ofIndex(context).toString(),
+      ).isUpperVersion2_25_0();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> retry(
+    BuildContext context,
+    FutureOr<void> Function() retry,
+  ) async {
+    final int index = ofIndex(context);
+    if (!_retrying.add(index)) return;
+    try {
+      await _withSlowIndicator(
+        () => waitWithin(
+          HomePageState.refreshSystemBean(index),
+          versionRefreshWait,
+        ),
+      );
+    } catch (_) {
+      // 版本号刷新出错不拦着页面自己的重试，页面会给出它自己的失败原因
+    } finally {
+      _retrying.remove(index);
+    }
+    if (!context.mounted) return;
+    _rearmCertificatePrompt(context);
+    await retry();
+  }
+
+  /// 重取版本号最多等多久。网络已恢复时 `/api/system` 远快于这个数；超过它
+  /// 基本就是面板不可达，继续等只会让「重试」白等。
+  static const Duration versionRefreshWait = Duration(seconds: 5);
+
+  static final Set<int> _retrying = <int>{};
+
+  /// 等待期间超过 300ms 才显示「重试中」：快速返回时不闪一下。
+  /// 带黑色遮罩：失败页的原因文字和「重试」按钮都在屏幕中间，不遮罩时提示
+  /// 会和它们叠在一起；遮罩同时挡住等待期间的点击。
+  static Future<void> _withSlowIndicator(Future<void> Function() wait) async {
+    bool shown = false;
+    final Timer timer = Timer(const Duration(milliseconds: 300), () {
+      shown = true;
+      EasyLoading.show(status: "重试中", maskType: EasyLoadingMaskType.black);
+    });
+    try {
+      await wait();
+    } finally {
+      timer.cancel();
+      if (shown) EasyLoading.dismiss();
+    }
+  }
+
+  /// 重新允许证书校验失败的确认弹窗。
+  static void _rearmCertificatePrompt(BuildContext context) {
+    ofHttp(context)?.resetCertificatePrompt();
+  }
+
   static Api ofApi(BuildContext context) {
     final index = _slotIndex(context);
 
@@ -222,13 +301,21 @@ class SingleAccountPageState extends State<SingleAccountPage> {
 
   /// 以当前上下文解析到的槽位为目标注册 Http。
   /// 添加账号页配合 AccountIndexScope 使用，可写入空槽位而不在当前账号上登录。
-  static void registerHttpFor(BuildContext context, String host) {
+  /// [allowSelfSigned] 是本次登录对该面板的证书信任设置，随 Http 实例生效。
+  static void registerHttpFor(
+    BuildContext context,
+    String host, {
+    bool allowSelfSigned = false,
+  }) {
     final int index = ofIndex(context);
     final String name = index.toString();
     if (getIt.isRegistered<Http>(instanceName: name)) {
       getIt.unregister<Http>(instanceName: name);
     }
-    getIt.registerSingleton(Http(host, index), instanceName: name);
+    getIt.registerSingleton(
+      Http(host, index, allowSelfSigned: allowSelfSigned),
+      instanceName: name,
+    );
   }
 
   GlobalKey<NavigatorState> navigator = GlobalKey();
@@ -279,6 +366,7 @@ class SingleAccountPageState extends State<SingleAccountPage> {
         password: history.password,
         // alias 优先从 historyAccounts 取，回退到 tokenBeans，避免 historyAccounts 缺失时别名丢失
         alias: history.alias ?? bean.alias,
+        allowSelfSigned: bean.allowSelfSigned || history.allowSelfSigned,
       );
 
       getIt.registerSingleton(
@@ -298,6 +386,7 @@ class SingleAccountPageState extends State<SingleAccountPage> {
         name: history.userName,
         password: history.password,
         alias: history.alias,
+        allowSelfSigned: history.allowSelfSigned,
       );
       getIt.registerSingleton(
         userInfoViewModel,
@@ -329,8 +418,17 @@ class SingleAccountPageState extends State<SingleAccountPage> {
     if (getIt.isRegistered<Http>(instanceName: widget.index.toString())) {
       getIt.unregister<Http>(instanceName: widget.index.toString());
     }
+    final String name = widget.index.toString();
+    // 该账号若已信任面板的自签证书，重建的 Http 需要带上这个设置
+    final bool trustSelfSigned =
+        getIt.isRegistered<UserInfoViewModel>(instanceName: name) &&
+        getIt<UserInfoViewModel>(instanceName: name).allowSelfSigned;
     getIt.registerSingleton(
-      Http(host, widget.index),
+      Http(
+        host,
+        widget.index,
+        allowSelfSigned: trustSelfSigned,
+      ),
       instanceName: widget.index.toString(),
     );
   }

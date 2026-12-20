@@ -221,6 +221,191 @@ class Api {
     ).get<String>(getIt<Url>(instanceName: index.toString()).cronLogs(id), {});
   }
 
+  // ==== 青龙 2.25.0 新增接口 ====
+
+  /// 预览 cron 表达式未来 3 次运行时间（GET /crons/preview）
+  /// 返回 `{times: [ms, ms, ms], timezone}`；非法表达式 HTTP 400 业务码 400
+  Future<HttpResponse<String>> cronPreview(String schedule) async {
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).cronsPreview,
+      {"schedule": schedule},
+      useCache: false,
+    );
+  }
+
+  /// 某任务的触发记录（GET /crons/:id/triggers）
+  /// 分页二选一：`offset` 或 `beforeTime+beforeId`；`ids` 用于按触发 ID 批量取。
+  /// 条目字段：id/cron_id/source/state/reason/scheduled_at/queued_at/dequeued_at/
+  /// started_at/finished_at/exit_code/log_path/observed_at（withQueueWait 时多 queue_wait_ms）
+  Future<HttpResponse<String>> cronTriggers(
+    dynamic id, {
+    int limit = 25,
+    int? offset,
+    String? beforeTime,
+    String? beforeId,
+    bool withQueueWait = true,
+  }) async {
+    final Map<String, String?> query = {
+      "limit": limit.toString(),
+    };
+    if (offset != null) {
+      query["offset"] = offset.toString();
+    } else if (beforeTime != null && beforeId != null) {
+      query["beforeTime"] = beforeTime;
+      query["beforeId"] = beforeId;
+    }
+    if (withQueueWait) query["withQueueWait"] = "true";
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).cronTriggers(id),
+      query,
+      useCache: false,
+    );
+  }
+
+  /// 某任务近 7 天每日结果（GET /crons/:id/daily-results，day 倒序）
+  Future<HttpResponse<String>> cronDailyResults(dynamic id) async {
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).cronDailyResults(id),
+      {},
+      useCache: false,
+    );
+  }
+
+  /// 仪表盘「今日定时调度」异常明细（GET /dashboard/schedule-anomalies）
+  /// 返回 `{status:'expired'|'unavailable'}` 或 `{rows,total,page,pageSize,revision,
+  /// changed,summary,serverNow,expiresAt,zone}`；revision 变化服务端返回 HTTP 409
+  Future<HttpResponse<String>> dashboardScheduleAnomalies({
+    required String source,
+    required String kind,
+    required int at,
+    int page = 1,
+    String? revision,
+    bool live = true,
+  }) async {
+    final Map<String, String?> query = {
+      "source": source,
+      "kind": kind,
+      "at": at.toString(),
+      "page": page.toString(),
+    };
+    if (revision != null && revision.isNotEmpty) query["revision"] = revision;
+    if (live) query["live"] = "true";
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).dashboardScheduleAnomalies,
+      query,
+      useCache: false,
+    );
+  }
+
+  /// 日志目录分页（GET /logs/entries）
+  /// 返回 `{data:[{title,parent,key,type,isLeaf,size?}], next, versions}`
+  Future<HttpResponse<String>> logsEntries({
+    String path = '',
+    String? after,
+    String search = '',
+    bool? folders,
+  }) async {
+    final Map<String, String?> query = {
+      "path": path,
+      "search": search,
+    };
+    if (after != null && after.isNotEmpty) query["after"] = after;
+    if (folders != null) query["folders"] = folders.toString();
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).logsEntries,
+      query,
+      useCache: false,
+    );
+  }
+
+  /// 日志目录版本校验（POST /logs/entries/check）
+  /// [versions] 为 `[[path, version], ...]`（1~128 组）
+  Future<HttpResponse<String>> logsEntriesCheck(
+    List<List<String?>> versions,
+  ) async {
+    return await getIt<Http>(instanceName: index.toString()).post<String>(
+      getIt<Url>(instanceName: index.toString()).logsEntriesCheck,
+      versions,
+    );
+  }
+
+  /// 脚本目录分页（GET /scripts/entries），结构同日志目录分页
+  Future<HttpResponse<String>> scriptsEntries({
+    String path = '',
+    String? after,
+    String search = '',
+    bool? folders,
+  }) async {
+    final Map<String, String?> query = {
+      "path": path,
+      "search": search,
+    };
+    if (after != null && after.isNotEmpty) query["after"] = after;
+    if (folders != null) query["folders"] = folders.toString();
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).scriptsEntries,
+      query,
+      useCache: false,
+    );
+  }
+
+  /// 脚本目录版本校验（POST /scripts/entries/check）
+  Future<HttpResponse<String>> scriptsEntriesCheck(
+    List<List<String?>> versions,
+  ) async {
+    return await getIt<Http>(instanceName: index.toString()).post<String>(
+      getIt<Url>(instanceName: index.toString()).scriptsEntriesCheck,
+      versions,
+    );
+  }
+
+  /// 依赖异步刷新（POST /dependencies/refresh，type: nodejs|python3）
+  /// 已有刷新任务在跑时服务端返回 HTTP 409；成功返回 job
+  Future<HttpResponse<String>> dependenciesRefresh(String type) async {
+    return await getIt<Http>(instanceName: index.toString()).post<String>(
+      getIt<Url>(instanceName: index.toString()).dependenciesRefresh,
+      {"type": type},
+      receiveTimeout: const Duration(minutes: 5),
+    );
+  }
+
+  /// 当前活动的依赖刷新任务（GET /dependencies/refresh/active，无任务时 data=null）
+  Future<HttpResponse<String>> dependenciesRefreshActive() async {
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).dependenciesRefreshActive,
+      null,
+      useCache: false,
+    );
+  }
+
+  /// 依赖刷新任务进度（GET /dependencies/refresh/:id）
+  Future<HttpResponse<String>> dependenciesRefreshJob(String id) async {
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).dependenciesRefreshJob(id),
+      null,
+      useCache: false,
+    );
+  }
+
+  /// 分页获取运行实例（青龙 2.25+，GET /crons/:id/instances?paged=true）
+  /// 返回 data 数组（按 id 倒序），用最后一条 id 作为下一页 before 即可
+  Future<HttpResponse<String>> cronInstancesPaged(
+    dynamic id, {
+    int limit = 25,
+    int? before,
+  }) async {
+    final Map<String, String?> query = {
+      "paged": "true",
+      "limit": limit.toString(),
+    };
+    if (before != null) query["before"] = before.toString();
+    return await getIt<Http>(instanceName: index.toString()).get<String>(
+      getIt<Url>(instanceName: index.toString()).cronInstances(id),
+      query,
+      useCache: false,
+    );
+  }
+
   Future<HttpResponse<LoginBean>> login(
     String userName,
     String passWord,
@@ -352,8 +537,12 @@ class Api {
     );
   }
 
-  Future<HttpResponse<NullResponse>> startTasks(List<String> crons) async {
-    return await getIt<Http>(instanceName: index.toString()).put<NullResponse>(
+  /// 手动运行任务（PUT /crons/run）。
+  /// 青龙 2.25+ 返回数组 `[{taskId, triggerId, state: 'queued'|'skipped',
+  /// reason: 'overlap'|null}]`；老面板无 data（返回空串）。
+  /// 返回 String 保留原始 JSON，由调用方决定是否解析提示（overlap 跳过等）。
+  Future<HttpResponse<String>> startTasks(List<String> crons) async {
+    return await getIt<Http>(instanceName: index.toString()).put<String>(
       getIt<Url>(instanceName: index.toString()).runTasks,
       crons,
     );
@@ -417,10 +606,21 @@ class Api {
     );
   }
 
-  Future<HttpResponse<String>> inTimeLog(String cron) async {
+  /// 任务实时/指定日志（GET /crons/:id/log）。
+  /// 青龙 2.25+ 支持 [triggerId] / [instanceId] 查看指定触发/并发实例对应的日志。
+  Future<HttpResponse<String>> inTimeLog(
+    String cron, {
+    String? triggerId,
+    int? instanceId,
+  }) async {
+    final Map<String, String?> query = {};
+    if (triggerId != null && triggerId.isNotEmpty) {
+      query["triggerId"] = triggerId;
+    }
+    if (instanceId != null) query["instanceId"] = instanceId.toString();
     return await getIt<Http>(instanceName: index.toString()).get<String>(
       getIt<Url>(instanceName: index.toString()).intimeLog(cron),
-      null,
+      query.isEmpty ? null : query,
       // 实时日志接口禁用缓存,否则 2s 轮询会被 TTL 缓存层抵消
       useCache: false,
     );
@@ -449,6 +649,9 @@ class Api {
     int? id,
     String? nId,
     List<String>? extraSchedules,
+    bool? skipIfPending,
+    int? maxQueueWait,
+    int? catchupSeconds,
   }) async {
     var data = <String, dynamic>{
       "name": name,
@@ -463,6 +666,12 @@ class Api {
           .map((s) => {"schedule": s})
           .toList();
     }
+
+    // 青龙 2.25+ 调度选项：null 表示不带该字段（老面板零影响；
+    // 编辑时服务端按 {…doc, …payload} 合并，未带字段保持原值）
+    if (skipIfPending != null) data["skip_if_pending"] = skipIfPending;
+    if (maxQueueWait != null) data["max_queue_wait"] = maxQueueWait;
+    if (catchupSeconds != null) data["catchup_seconds"] = catchupSeconds;
 
     if (id != null || nId != null) {
       if (id != null) {

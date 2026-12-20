@@ -54,9 +54,9 @@ class _SearchCellState extends ConsumerState<SearchCell> {
     })();
 
     final Color bgColor =
-        isCyber ? const Color(0xFF12121A) : AppleColors.bgTertiary;
+        isCyber ? CyberColors.cardBg : AppleColors.bgTertiary;
     final Color bgEndColor =
-        isCyber ? const Color(0xFF12121A) : AppleColors.cardBgSolid;
+        isCyber ? CyberColors.cardBg : AppleColors.cardBgSolid;
     final Color borderColor =
         isCyber ? CyberColors.borderGlow : AppleColors.glassBorder;
     final Color textColor =

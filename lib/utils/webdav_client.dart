@@ -4,7 +4,22 @@ import 'dart:typed_data';
 
 import 'package:dio/io.dart';
 import 'package:dio/dio.dart';
+import 'package:qinglong_app/base/http/certificate_error.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 import 'package:xml/xml.dart';
+
+/// WebDAV 服务器的 TLS 证书校验失败（自签 / 过期 / 域名不匹配）。
+///
+/// 页面据此弹「证书校验失败」确认窗；直接显示 [toString] 也是可操作的提示。
+class WebDavCertificateException implements Exception {
+  const WebDavCertificateException(this.host);
+
+  /// 服务器主机（含非默认端口），用于提示文案。
+  final String host;
+
+  @override
+  String toString() => "证书校验失败：请在服务器配置中开启「允许自签证书」后重试";
+}
 
 /// WebDAV 远端文件条目
 class WebDavFile {
@@ -29,7 +44,8 @@ class WebDavFile {
   });
 }
 
-/// 基于 dio 的轻量 WebDAV 客户端（Basic 认证 + 自签证书放行，与项目 Http 类行为一致）。
+/// 基于 dio 的轻量 WebDAV 客户端（Basic 认证；证书默认校验，自签证书需用户显式
+/// 允许，与面板请求同一套做法）。
 /// 仅实现备份所需方法：PROPFIND / MKCOL / PUT / GET / DELETE。
 /// 所有失败均抛 Exception（中文消息可直接 toast）。
 class WebDavClient {
@@ -37,12 +53,18 @@ class WebDavClient {
   final String baseDir;
   final Dio _dio;
 
-  WebDavClient(String url, {required String user, required String password})
-    : baseDir = _normalizeUrl(url),
-      _dio = _buildDio(url, user, password);
+  /// [allowSelfSigned] 为 true 时不校验服务器证书（用户在设置里显式允许）。
+  WebDavClient(
+    String url, {
+    required String user,
+    required String password,
+    bool allowSelfSigned = false,
+  }) : baseDir = _normalizeUrl(url),
+       _dio = _buildDio(url, user, password, allowSelfSigned);
 
   static String _normalizeUrl(String url) {
-    String u = url.trim();
+    // 先规范协议头：中文输入法可能打出「ｈｔｔｐｓ：//」或大写
+    String u = normalizeUrlScheme(url);
     if (u.isEmpty) {
       throw Exception("WebDAV 服务器地址不能为空");
     }
@@ -55,7 +77,37 @@ class WebDavClient {
     return "$u/";
   }
 
-  static Dio _buildDio(String url, String user, String password) {
+  /// 地址是否走 https（没写协议头时默认 https，同 [_normalizeUrl]）。
+  /// 地址为空时按 https 处理。
+  static bool isHttps(String url) {
+    try {
+      return _normalizeUrl(url).startsWith("https://");
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// 地址里的主机（含非默认端口），用于提示文案；解析不出主机时返回原地址。
+  static String hostOf(String url) {
+    final String normalized;
+    try {
+      normalized = _normalizeUrl(url);
+    } catch (_) {
+      return url;
+    }
+    final Uri? uri = Uri.tryParse(normalized);
+    final String? host = uri?.host;
+    if (uri == null || host == null || host.isEmpty) return url;
+    final int defaultPort = uri.scheme == "https" ? 443 : 80;
+    return uri.port == defaultPort ? host : "$host:${uri.port}";
+  }
+
+  static Dio _buildDio(
+    String url,
+    String user,
+    String password,
+    bool allowSelfSigned,
+  ) {
     final token = base64.encode(utf8.encode("$user:$password"));
     final dio = Dio(
       BaseOptions(
@@ -72,12 +124,27 @@ class WebDavClient {
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final client = HttpClient();
-        client.badCertificateCallback =
-            (X509Certificate cert, String host, int port) => true;
+        // 只有用户显式信任自签证书时才放行，否则保持系统证书校验
+        if (allowSelfSigned) {
+          client.badCertificateCallback =
+              (X509Certificate cert, String host, int port) => true;
+        }
         return client;
       },
     );
     return dio;
+  }
+
+  /// 发送请求；证书校验失败统一转成 [WebDavCertificateException]。
+  Future<Response<T>> _send<T>(Future<Response<T>> Function() request) async {
+    try {
+      return await request();
+    } on DioException catch (e) {
+      if (isCertificateVerifyFailure(e)) {
+        throw WebDavCertificateException(hostOf(baseDir));
+      }
+      rethrow;
+    }
   }
 
   /// 相对路径拼接（relPath 不以 / 开头）
@@ -91,10 +158,12 @@ class WebDavClient {
 
   /// PROPFIND Depth:0，验证连通性与凭据
   Future<void> ping() async {
-    final response = await _dio.request<Uint8List>(
-      baseDir,
-      options: Options(method: "PROPFIND", headers: {"Depth": "0"}),
-      data: _propfindBody,
+    final response = await _send(
+      () => _dio.request<Uint8List>(
+        baseDir,
+        options: Options(method: "PROPFIND", headers: {"Depth": "0"}),
+        data: _propfindBody,
+      ),
     );
     final s = response.statusCode ?? 0;
     if (s == 401) {
@@ -111,9 +180,11 @@ class WebDavClient {
     String current = "";
     for (final seg in segments) {
       current = current.isEmpty ? seg : "$current/$seg";
-      final response = await _dio.request<Uint8List>(
-        _path(current),
-        options: Options(method: "MKCOL"),
+      final response = await _send(
+        () => _dio.request<Uint8List>(
+          _path(current),
+          options: Options(method: "MKCOL"),
+        ),
       );
       final s = response.statusCode ?? 0;
       // 201 创建成功；405 已存在；其余视为失败
@@ -130,11 +201,13 @@ class WebDavClient {
     Uint8List bytes, {
     void Function(int sent, int total)? onSendProgress,
   }) async {
-    final response = await _dio.put<Uint8List>(
-      _path(relPath),
-      data: bytes,
-      options: Options(headers: {"content-type": "application/octet-stream"}),
-      onSendProgress: onSendProgress,
+    final response = await _send(
+      () => _dio.put<Uint8List>(
+        _path(relPath),
+        data: bytes,
+        options: Options(headers: {"content-type": "application/octet-stream"}),
+        onSendProgress: onSendProgress,
+      ),
     );
     final s = response.statusCode ?? 0;
     if (s != 200 && s != 201 && s != 204) {
@@ -150,16 +223,18 @@ class WebDavClient {
     void Function(int sent, int total)? onSendProgress,
   }) async {
     final size = await file.length();
-    final response = await _dio.put<Uint8List>(
-      _path(relPath),
-      data: file.openRead(),
-      options: Options(
-        headers: {
-          "content-type": "application/octet-stream",
-          "content-length": "$size",
-        },
+    final response = await _send(
+      () => _dio.put<Uint8List>(
+        _path(relPath),
+        data: file.openRead(),
+        options: Options(
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-length": "$size",
+          },
+        ),
+        onSendProgress: onSendProgress,
       ),
-      onSendProgress: onSendProgress,
     );
     final s = response.statusCode ?? 0;
     if (s != 200 && s != 201 && s != 204) {
@@ -174,10 +249,12 @@ class WebDavClient {
     String savePath, {
     void Function(int received, int total)? onReceiveProgress,
   }) async {
-    final response = await _dio.get<ResponseBody>(
-      _path(relPath),
-      options: Options(responseType: ResponseType.stream),
-      onReceiveProgress: onReceiveProgress,
+    final response = await _send(
+      () => _dio.get<ResponseBody>(
+        _path(relPath),
+        options: Options(responseType: ResponseType.stream),
+        onReceiveProgress: onReceiveProgress,
+      ),
     );
     final s = response.statusCode ?? 0;
     if (s == 404) {
@@ -209,9 +286,11 @@ class WebDavClient {
     String relPath, {
     void Function(int received, int total)? onReceiveProgress,
   }) async {
-    final response = await _dio.get<Uint8List>(
-      _path(relPath),
-      onReceiveProgress: onReceiveProgress,
+    final response = await _send(
+      () => _dio.get<Uint8List>(
+        _path(relPath),
+        onReceiveProgress: onReceiveProgress,
+      ),
     );
     final s = response.statusCode ?? 0;
     if (s == 404) {
@@ -226,7 +305,9 @@ class WebDavClient {
 
   /// 删除远端文件（404 视为已删除）
   Future<void> delete(String relPath) async {
-    final response = await _dio.delete<Uint8List>(_path(relPath));
+    final response = await _send(
+      () => _dio.delete<Uint8List>(_path(relPath)),
+    );
     final s = response.statusCode ?? 0;
     if (s != 200 && s != 204 && s != 404) {
       if (s == 401) throw Exception("认证失败：请检查账号和应用密码");
@@ -237,10 +318,12 @@ class WebDavClient {
   /// PROPFIND Depth:1 列出目录下的 .qlbak 备份文件，按名称倒序（新的在前）。
   /// 目录不存在（404）返回空列表。
   Future<List<WebDavFile>> list(String relDir) async {
-    final response = await _dio.request<Uint8List>(
-      _path(relDir),
-      options: Options(method: "PROPFIND", headers: {"Depth": "1"}),
-      data: _propfindBody,
+    final response = await _send(
+      () => _dio.request<Uint8List>(
+        _path(relDir),
+        options: Options(method: "PROPFIND", headers: {"Depth": "1"}),
+        data: _propfindBody,
+      ),
     );
     final s = response.statusCode ?? 0;
     if (s == 404) return [];

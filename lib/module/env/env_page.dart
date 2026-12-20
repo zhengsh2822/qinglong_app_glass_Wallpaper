@@ -815,6 +815,14 @@ class EnvItemCell extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 7),
+                            // 青龙 2.25+：名称命中任务运行控制保留名，不会注入任务
+                            if (bean.securityBlocked == true) ...[
+                              const StatusWidget(
+                                title: "名称受保护",
+                                color: Color(0xffFB5858),
+                              ),
+                              const SizedBox(width: 5),
+                            ],
                             bean.status == 1
                                 ? const StatusWidget(
                                   title: "已禁用",

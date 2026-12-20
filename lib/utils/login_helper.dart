@@ -16,16 +16,22 @@ class LoginHelper {
   final String? alias;
   final bool rememberPassword;
 
+  /// 本次登录是否信任面板的自签证书（登录页开关）。
+  final bool allowSelfSigned;
+
   LoginHelper(
     this.host,
     this.userName,
     this.password,
     this.rememberPassword,
-    this.alias,
-  );
+    this.alias, {
+    this.allowSelfSigned = false,
+  });
 
   Future<int> login(BuildContext context) async {
-    SingleAccountPageState.ofHttp(context)?.clear();
+    final http = SingleAccountPageState.ofHttp(context);
+    http?.clear();
+    http?.allowSelfSigned = allowSelfSigned;
     SingleAccountPageState.ofHttp(context)?.host = host;
 
     SingleAccountPageState.ofUserInfo(context).updateHost(host);
@@ -94,23 +100,53 @@ class LoginHelper {
   ) {
     // 复位登录页跳转标志，允许下次 token 过期时再次触发静默刷新 / 跳转
     SingleAccountPageState.ofHttp(context)?.resetExitLoginFlag();
+    // 弹窗点过的允许不能被登录页开关覆盖，否则下次冷启动又要再弹一次
+    final bool trustSelfSigned = trustToPersist(
+      fromSwitch: allowSelfSigned,
+      http: SingleAccountPageState.ofHttp(context),
+    );
     SingleAccountPageState.ofUserInfo(context).updateToken(
       SingleAccountPageState.ofIndex(context),
       host,
       response.bean?.token ?? "",
       false,
       alias,
+      allowSelfSigned: trustSelfSigned,
     );
     if (rememberPassword) {
       SingleAccountPageState.ofUserInfo(
         context,
-      ).updateUserName(host, userName, password, !loginByUserName(), alias);
+      ).updateUserName(
+        host,
+        userName,
+        password,
+        !loginByUserName(),
+        alias,
+        allowSelfSigned: trustSelfSigned,
+      );
     } else {
       SingleAccountPageState.ofUserInfo(
         context,
-      ).updateUserName(host, "", "", !loginByUserName(), alias);
+      ).updateUserName(
+        host,
+        "",
+        "",
+        !loginByUserName(),
+        alias,
+        allowSelfSigned: trustSelfSigned,
+      );
     }
   }
+
+  /// 登录成功后要为该账号保存的证书信任。
+  ///
+  /// 除了登录页的开关，还包括本次登录过程中经「证书校验失败」确认弹窗放行的
+  /// 情况——那时 Http 实例已经是信任状态。
+  static bool trustToPersist({
+    required bool fromSwitch,
+    required Http? http,
+  }) =>
+      fromSwitch || (http?.allowSelfSigned ?? false);
 
   bool loginByUserName() {
     return true;

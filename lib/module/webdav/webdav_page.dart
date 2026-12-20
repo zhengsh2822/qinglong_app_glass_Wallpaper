@@ -15,6 +15,7 @@ import 'package:qinglong_app/base/ui/glow_sheet.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
 import 'package:qinglong_app/base/ui/spring_sheet.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/wd_dbg.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
@@ -82,6 +83,45 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     );
   }
 
+  /// 执行一次 WebDAV 请求。
+  ///
+  /// 证书校验失败时先关掉进度浮层（它盖在整个页面之上，不关会挡住弹窗），
+  /// 弹确认窗询问是否信任该服务器的自签证书：同意后保存设置并自动重试一次，
+  /// 拒绝则把错误抛回给调用方按原样提示。[status] 是重试时恢复进度浮层的文案。
+  Future<T> _guardCert<T>(
+    Future<T> Function() request, {
+    required String status,
+  }) async {
+    try {
+      return await request();
+    } on WebDavCertificateException {
+      QlProgressOverlay.dismiss();
+      if (!mounted) rethrow;
+      final bool trusted = await _confirmSelfSignedTrust();
+      if (!trusted || !mounted) rethrow;
+      QlProgressOverlay.show(context, status: status);
+      return request();
+    }
+  }
+
+  /// WebDAV 服务器证书校验失败时询问用户；同意后保存设置并返回 true。
+  Future<bool> _confirmSelfSignedTrust() async {
+    if (!mounted) return false;
+    final bool? allowed = await showConfirmDialog(
+      context,
+      title: "证书校验失败",
+      content:
+          "无法验证 WebDAV 服务器 ${WebDavClient.hostOf(WebDavBackupUtils.serverAddress)} 的证书（自签、过期或与域名不匹配）。\n\n"
+          "仅当这是你自己的服务器、且确实使用自签证书时才选择允许。"
+          "允许后将不再校验该服务器的证书，可在服务器配置中关闭「允许自签证书」。",
+      confirmLabel: "允许自签证书",
+    );
+    if (allowed != true) return false;
+    await SpUtil.putBool(spWebDavAllowSelfSigned, true);
+    if (mounted) setState(() {});
+    return true;
+  }
+
   @override
   void onLazyLoad() {}
 
@@ -135,6 +175,8 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
   // ==================== 服务器配置 ====================
 
   Widget _buildServerCard() {
+    final String url = _cfg(spWebDavUrl);
+    final Color descColor = ref.watch(themeProvider).themeColor.descColor();
     return GlassCard(
       margin: EdgeInsets.zero,
       child: Column(
@@ -145,6 +187,13 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
             "服务器地址",
             spWebDavUrl,
             hint: "https://dav.jianguoyun.com/dav/",
+            isUrl: true,
+            // 证书信任只属于原来那台服务器，换了服务器就不继承
+            onSaved: (newValue) {
+              if (WebDavClient.hostOf(newValue) != WebDavClient.hostOf(url)) {
+                SpUtil.putBool(spWebDavAllowSelfSigned, false);
+              }
+            },
           ),
           const Divider(height: 1, indent: 15),
           _configRow("账号", spWebDavUser),
@@ -154,13 +203,35 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
           _configRow("远程目录", spWebDavDir, hint: "默认 /qinglong_app_backup"),
           const Divider(height: 1, indent: 15),
           _configRow("加密口令", spWebDavEncryptPass, obscure: true),
+          // 只有 https 服务器才有证书可校验（与登录页「允许自签证书」的显示条件一致）
+          if (url.isNotEmpty && WebDavClient.isHttps(url)) ...[
+            const Divider(height: 1, indent: 15),
+            SettingsSwitchRow(
+              title: "允许自签证书",
+              value: WebDavBackupUtils.allowSelfSigned,
+              onChanged: (v) {
+                SpUtil.putBool(spWebDavAllowSelfSigned, v);
+                setState(() {});
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 0, 15, 8),
+              child: Text(
+                "服务器使用自签证书时开启；开启后不再校验该服务器的证书",
+                style: TextStyle(fontSize: 12, color: descColor),
+              ),
+            ),
+          ],
           const Divider(height: 1, indent: 15),
           SettingsTapRow(
             title: "测试连接",
             onTap: () async {
               try {
                 QlProgressOverlay.show(context, status: "连接中");
-                await WebDavBackupUtils.testConnection();
+                await _guardCert(
+                  WebDavBackupUtils.testConnection,
+                  status: "连接中",
+                );
                 QlProgressOverlay.dismiss();
                 "连接成功".toast();
               } catch (e) {
@@ -179,6 +250,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     String key, {
     String hint = "",
     bool obscure = false,
+    // 地址类字段：手输的全角标点（https：//…）存之前转成半角
+    bool isUrl = false,
+    ValueChanged<String>? onSaved,
   }) {
     final String value = _cfg(key);
     String display;
@@ -200,7 +274,9 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
           obscureText: obscure,
         );
         if (v == null) return;
-        SpUtil.putString(key, v.trim());
+        final String saved = isUrl ? normalizeUrlScheme(v) : v.trim();
+        SpUtil.putString(key, saved);
+        onSaved?.call(saved);
         setState(() {});
       },
       trailing: Row(
@@ -313,10 +389,14 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     try {
       QlProgressOverlay.show(context, status: "备份中");
       WdDbg.log("A2 overlay");
-      await WebDavBackupUtils.backupAll(
-        _index,
-        onProgress: (stage, progress) =>
-            QlProgressOverlay.update(status: stage, progress: progress),
+      await _guardCert(
+        () => WebDavBackupUtils.backupAll(
+          _index,
+          onProgress:
+              (stage, progress) =>
+                  QlProgressOverlay.update(status: stage, progress: progress),
+        ),
+        status: "备份中",
       );
       QlProgressOverlay.dismiss();
       "备份成功".toast();
@@ -341,13 +421,17 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     if (pass == null || pass.isEmpty || !mounted) return;
     try {
       QlProgressOverlay.show(context, status: "下载备份");
-      final bytes = await WebDavBackupUtils.downloadBackup(
-        _index,
-        file.name,
-        onReceiveProgress: (received, total) => QlProgressOverlay.update(
-          status: "下载备份",
-          progress: total > 0 ? received / total : null,
+      final bytes = await _guardCert(
+        () => WebDavBackupUtils.downloadBackup(
+          _index,
+          file.name,
+          onReceiveProgress:
+              (received, total) => QlProgressOverlay.update(
+                status: "下载备份",
+                progress: total > 0 ? received / total : null,
+              ),
         ),
+        status: "下载备份",
       );
       await WebDavBackupUtils.restoreSnapshot(
         bytes,
@@ -376,7 +460,10 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     if (ok != true || !mounted) return;
     try {
       QlProgressOverlay.show(context, status: "删除中");
-      await WebDavBackupUtils.deleteBackup(_index, file.name);
+      await _guardCert(
+        () => WebDavBackupUtils.deleteBackup(_index, file.name),
+        status: "删除中",
+      );
       QlProgressOverlay.dismiss();
       "删除成功".toast();
     } catch (e) {
@@ -445,11 +532,15 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     if (!mounted) return;
     try {
       QlProgressOverlay.show(context, status: "全量备份中");
-      await WebDavBackupUtils.backupFullPanel(
-        _index,
-        _selected.toList(),
-        onProgress: (stage, progress) =>
-            QlProgressOverlay.update(status: stage, progress: progress),
+      await _guardCert(
+        () => WebDavBackupUtils.backupFullPanel(
+          _index,
+          _selected.toList(),
+          onProgress:
+              (stage, progress) =>
+                  QlProgressOverlay.update(status: stage, progress: progress),
+        ),
+        status: "全量备份中",
       );
       QlProgressOverlay.dismiss();
       "备份成功".toast();
@@ -473,12 +564,16 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     if (pass == null || pass.isEmpty || !mounted) return;
     try {
       QlProgressOverlay.show(context, status: "下载备份");
-      await WebDavBackupUtils.restoreFullPanel(
-        _index,
-        file.name,
-        pass,
-        onProgress: (stage, progress) =>
-            QlProgressOverlay.update(status: stage, progress: progress),
+      await _guardCert(
+        () => WebDavBackupUtils.restoreFullPanel(
+          _index,
+          file.name,
+          pass,
+          onProgress:
+              (stage, progress) =>
+                  QlProgressOverlay.update(status: stage, progress: progress),
+        ),
+        status: "下载备份",
       );
       QlProgressOverlay.dismiss();
       "还原完成，面板正在重载数据".toast();
@@ -495,7 +590,10 @@ class _WebDavPageState extends ConsumerState<WebDavPage>
     List<WebDavFile> files;
     try {
       QlProgressOverlay.show(context, status: "获取列表");
-      files = await WebDavBackupUtils.listBackups(_index);
+      files = await _guardCert(
+        () => WebDavBackupUtils.listBackups(_index),
+        status: "获取列表",
+      );
       QlProgressOverlay.dismiss();
     } catch (e) {
       QlProgressOverlay.dismiss();

@@ -383,6 +383,9 @@ class MultiAccountPageState extends ConsumerState<MultiAccountPage>
         http.pendingExitLogin = false;
         http.exitLogin();
       }
+      // 后台期间面板证书校验失败过：切到本账号后再询问是否信任自签证书，
+      // 同意后自动重新加载失败的页面（场景：旧版本登录过自签面板，升级后切过去）
+      unawaited(http.resolvePendingCertificatePrompt());
     });
   }
 

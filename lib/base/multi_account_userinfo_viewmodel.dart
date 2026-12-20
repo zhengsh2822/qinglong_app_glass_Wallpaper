@@ -99,7 +99,17 @@ class MultiAccountUserInfoViewModel {
     SpUtil.putString(spLoginHistory, jsonEncode(historyAccounts));
   }
 
-  void updateToken(int index, String? host, String? token, bool useSecretLogined, String? alias) {
+  /// 更新某个槽位的会话并持久化。
+  ///
+  /// [allowSelfSigned] 传 null 表示保持该槽位已有的设置；新建槽位时默认不信任。
+  void updateToken(
+    int index,
+    String? host,
+    String? token,
+    bool useSecretLogined,
+    String? alias, {
+    bool? allowSelfSigned,
+  }) {
     if (host == null) return;
 
     if (MultiAccountUserInfoViewModel.maxAccount == 1) {
@@ -110,6 +120,7 @@ class MultiAccountUserInfoViewModel {
           host: host,
           useSecretLogined: useSecretLogined,
           alias: alias,
+          allowSelfSigned: allowSelfSigned ?? false,
         ),
       );
     } else {
@@ -120,6 +131,7 @@ class MultiAccountUserInfoViewModel {
             host: host,
             useSecretLogined: useSecretLogined,
             alias: alias,
+            allowSelfSigned: allowSelfSigned ?? false,
           ),
         );
       } else {
@@ -127,6 +139,9 @@ class MultiAccountUserInfoViewModel {
         tokenBeans[index].useSecretLogined = useSecretLogined;
         tokenBeans[index].alias = alias;
         tokenBeans[index].host = host;
+        if (allowSelfSigned != null) {
+          tokenBeans[index].allowSelfSigned = allowSelfSigned;
+        }
       }
     }
     SpUtil.putString(spTokenBeanList, jsonEncode(tokenBeans));
@@ -137,7 +152,57 @@ class MultiAccountUserInfoViewModel {
     tokenBeans[index].host = null;
     tokenBeans[index].alias = null;
     tokenBeans[index].useSecretLogined = false;
+    tokenBeans[index].allowSelfSigned = false;
     SpUtil.putString(spTokenBeanList, jsonEncode(tokenBeans));
+  }
+
+  /// 更新指定账号的别名，同时持久化到 tokenBeans 和 historyAccounts。
+  /// 仅按 host 匹配更新别名，不改变 historyAccounts 的顺序。
+  /// 用于「修改名称」场景，确保两份存储同步，避免重启后丢失。
+  void updateAliasForHost(String? host, String? alias) {
+    _updateTokensForHost(host, (bean) => bean.alias = alias);
+    _updateHistoryForHost(host, (bean) => bean.alias = alias);
+  }
+
+  /// 收回某个面板在登录历史里保存的自签证书信任（tokenBeans 按槽位收回，
+  /// 见 [UserInfoViewModel.revokeSelfSignedTrust]）。
+  void revokeSelfSignedTrustInHistory(String? host) {
+    _updateHistoryForHost(host, (bean) => bean.allowSelfSigned = false);
+  }
+
+  /// 按 host 更新 tokenBeans 中匹配的会话并持久化。
+  void _updateTokensForHost(String? host, void Function(TokenBean bean) update) {
+    if (host == null || host.isEmpty) return;
+
+    bool changed = false;
+    for (var bean in tokenBeans) {
+      if (bean.host == host) {
+        update(bean);
+        changed = true;
+      }
+    }
+    if (changed) {
+      SpUtil.putString(spTokenBeanList, jsonEncode(tokenBeans));
+    }
+  }
+
+  /// 按 host 更新 historyAccounts 中匹配的记录并持久化，不改变顺序。
+  void _updateHistoryForHost(
+    String? host,
+    void Function(UserInfoBean bean) update,
+  ) {
+    if (host == null || host.isEmpty) return;
+
+    bool changed = false;
+    for (var bean in historyAccounts) {
+      if (bean.host == host) {
+        update(bean);
+        changed = true;
+      }
+    }
+    if (changed) {
+      SpUtil.putString(spLoginHistory, jsonEncode(historyAccounts));
+    }
   }
 
   void resetTokenBeans(List<TokenBean> bean) {

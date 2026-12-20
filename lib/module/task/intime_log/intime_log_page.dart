@@ -28,12 +28,18 @@ class InTimeLogPage extends ConsumerStatefulWidget {
   final String title;
   final String? command;
 
+  /// 青龙 2.25+：查看指定触发记录（或并发实例）对应的日志
+  final String? triggerId;
+  final int? instanceId;
+
   const InTimeLogPage(
     this.cronId,
     this.needTimer,
     this.title, {
     super.key,
     this.command,
+    this.triggerId,
+    this.instanceId,
   });
 
   @override
@@ -83,7 +89,11 @@ class _InTimeLogPageState extends ConsumerState<InTimeLogPage>
     isRequest = true;
     HttpResponse<String> response = await SingleAccountPageState.ofApi(
       context,
-    ).inTimeLog(widget.cronId);
+    ).inTimeLog(
+      widget.cronId,
+      triggerId: widget.triggerId,
+      instanceId: widget.instanceId,
+    );
 
     if (!mounted) return;
     isRequest = false;

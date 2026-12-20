@@ -96,11 +96,13 @@ class _InTimeHistoryLogPageState extends State<InTimeHistoryLogPage>
                 color: Theme.of(context).primaryColor,
                 borderRadius: BorderRadius.circular(999),
                 onPressed: () {
-                  setState(() {
-                    content = null;
-                    _loadError = null;
+                  SingleAccountPageState.retry(context, () {
+                    setState(() {
+                      content = null;
+                      _loadError = null;
+                    });
+                    getLogData();
                   });
-                  getLogData();
                 },
                 child: const Text(
                   "重试",

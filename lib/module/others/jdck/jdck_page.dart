@@ -540,7 +540,13 @@ class _JdckPageState extends ConsumerState<JdckPage> {
         }
       }
 
-      final remarks = _selectedPhone?.split(' ')[0] ?? '';
+      // 更新已有变量时保留该变量原有备注，避免把其它账号的备注覆盖成当前选中的手机号；
+      // 仅新增变量或原备注为空时，才使用当前选中的手机号作为备注
+      final selectedPhone = _selectedPhone?.split(' ').first.trim() ?? '';
+      final existingRemarks = (targetEnv?['remarks'] ?? '').toString().trim();
+      final remarks = existingRemarks.isNotEmpty
+          ? existingRemarks
+          : selectedPhone;
       final Map<String, dynamic> envData = {
         'name': 'JD_COOKIE',
         'value': cookie,

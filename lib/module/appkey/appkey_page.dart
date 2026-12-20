@@ -221,38 +221,41 @@ class AppKeyItemCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 青龙 2.25+：system 为面板内置应用，服务端禁止编辑与删除（403），隐藏入口
+    final bool isSystemApp = bean["name"] == "system";
     return SwipeGlassCard(
       slidableKey: ValueKey(getAppKeyId(bean)),
       isCyber: true,
       margin: const EdgeInsets.symmetric(horizontal: 16),
       radius: 18,
       endActions: [
-        SwipeActionSpec(
-          label: '编辑',
-          icon: CupertinoIcons.pencil_outline,
-          color: const Color(0xFF00F0FF),
-          onTap: () {
-            Navigator.of(context)
-                .push(
-                  WallpaperPageRoute(
-                    blurSigma: 6,
-                    blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
-                    builder: (context) => AddAppKeyPage(bean: bean),
-                  ),
-                )
-                .then((value) {
-                  if (!context.mounted) return;
-                  // 编辑页保存后可能留在本页，返回时未必带结果：无条件刷新列表
-                  ref
-                      .read(
-                        SingleAccountPageState.ofAppKeyProvider(context)(
-                          getProviderName(context),
-                        ),
-                      )
-                      .loadData(context);
-                });
-          },
-        ),
+        if (!isSystemApp)
+          SwipeActionSpec(
+            label: '编辑',
+            icon: CupertinoIcons.pencil_outline,
+            color: const Color(0xFF00F0FF),
+            onTap: () {
+              Navigator.of(context)
+                  .push(
+                    WallpaperPageRoute(
+                      blurSigma: 6,
+                      blurTintColor: CyberColors.bg.withValues(alpha: 0.50),
+                      builder: (context) => AddAppKeyPage(bean: bean),
+                    ),
+                  )
+                  .then((value) {
+                    if (!context.mounted) return;
+                    // 编辑页保存后可能留在本页，返回时未必带结果：无条件刷新列表
+                    ref
+                        .read(
+                          SingleAccountPageState.ofAppKeyProvider(context)(
+                            getProviderName(context),
+                          ),
+                        )
+                        .loadData(context);
+                  });
+            },
+          ),
         SwipeActionSpec(
           label: '重置',
           icon: CupertinoIcons.arrow_2_circlepath,
@@ -264,17 +267,18 @@ class AppKeyItemCell extends StatelessWidget {
             });
           },
         ),
-        SwipeActionSpec(
-          label: '删除',
-          icon: CupertinoIcons.delete,
-          color: const Color(0xFFFF3D5C),
-          onTap: () {
-            WidgetsBinding.instance.endOfFrame.then((value) {
-              if (!context.mounted) return;
-              _del(context, ref);
-            });
-          },
-        ),
+        if (!isSystemApp)
+          SwipeActionSpec(
+            label: '删除',
+            icon: CupertinoIcons.delete,
+            color: const Color(0xFFFF3D5C),
+            onTap: () {
+              WidgetsBinding.instance.endOfFrame.then((value) {
+                if (!context.mounted) return;
+                _del(context, ref);
+              });
+            },
+          ),
       ],
       child: _buildCardChild(context),
     );

@@ -27,6 +27,19 @@ class TaskBean {
   String? updatedAt;
   String? createdAt;
 
+  /// 下次运行时间（青龙 2.25+）：服务端按面板时区计算、含附加规则取最小值，
+  /// 毫秒时间戳；@once/@boot/已禁用/未保存时为 null。
+  int? nextRunTime;
+
+  /// 跳过重复触发（青龙 2.25+）：上一次触发仍在排队或运行时跳过新的触发
+  bool? skipIfPending;
+
+  /// 排队时限（秒，青龙 2.25+，0/空 表示不限，上限 86400）
+  int? maxQueueWait;
+
+  /// 重启补跑回看时长（秒，青龙 2.25+，0 表示关闭，上限 86400）
+  int? catchupSeconds;
+
   TaskBean({
     this.name,
     this.command,
@@ -44,6 +57,10 @@ class TaskBean {
     this.lastExecutionTime,
     this.lastRunningTime,
     this.pid,
+    this.nextRunTime,
+    this.skipIfPending,
+    this.maxQueueWait,
+    this.catchupSeconds,
   });
 
   get nId => _id;
@@ -82,6 +99,23 @@ class TaskBean {
       lastExecutionTime = int.tryParse(json['last_execution_time'].toString());
       lastRunningTime = json['last_running_time'];
       pid = json['pid'].toString();
+      // 2.25 新增字段（老面板缺失 → null，零影响）
+      nextRunTime =
+          json['nextRunTime'] is num
+              ? (json['nextRunTime'] as num).toInt()
+              : int.tryParse(json['nextRunTime']?.toString() ?? '');
+      skipIfPending =
+          json['skip_if_pending'] is bool
+              ? json['skip_if_pending'] as bool
+              : null;
+      maxQueueWait =
+          json['max_queue_wait'] is num
+              ? (json['max_queue_wait'] as num).toInt()
+              : int.tryParse(json['max_queue_wait']?.toString() ?? '');
+      catchupSeconds =
+          json['catchup_seconds'] is num
+              ? (json['catchup_seconds'] as num).toInt()
+              : int.tryParse(json['catchup_seconds']?.toString() ?? '');
     } catch (e) {
       logger.e(e);
     }
@@ -112,6 +146,10 @@ class TaskBean {
     data['last_execution_time'] = lastExecutionTime;
     data['last_running_time'] = lastRunningTime;
     data['pid'] = pid;
+    if (nextRunTime != null) data['nextRunTime'] = nextRunTime;
+    if (skipIfPending != null) data['skip_if_pending'] = skipIfPending;
+    if (maxQueueWait != null) data['max_queue_wait'] = maxQueueWait;
+    if (catchupSeconds != null) data['catchup_seconds'] = catchupSeconds;
     return data;
   }
 

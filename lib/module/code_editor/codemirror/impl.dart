@@ -8,9 +8,13 @@ class CodeMirrorOptions {
     final int style = SpUtil.getInt(spThemeStyle, defValue: modeCyber);
     theme = (style == modeDark || style == modeCyber) ? "3024-night" : "neat";
     showLineNumber = SpUtil.getBool(spShowLine, defValue: false);
+    lineWrap = SpUtil.getBool(spShowWrap, defValue: false);
   }
 
   late final bool showLineNumber;
+
+  /// 自动换行（全局设置 → 通用功能 → 代码自动换行；本地行为）
+  late final bool lineWrap;
   final String mode;
   late final String theme;
   final bool readOnly;

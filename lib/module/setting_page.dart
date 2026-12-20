@@ -14,9 +14,8 @@ import 'package:qinglong_app/base/ui/cyber/cyber_background.dart';
 import 'package:qinglong_app/base/ui/settings_widgets.dart';
 import 'package:qinglong_app/base/ui/spring_scroll_view.dart';
 import 'package:qinglong_app/main.dart';
-import 'package:qinglong_app/module/home/home_page.dart';
+import 'package:qinglong_app/module/home/panel_version_history.dart';
 import 'package:qinglong_app/module/home/system_bean.dart';
-import 'package:qinglong_app/module/home/version_history_bean.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 
@@ -151,6 +150,16 @@ class _SettingPageState extends ConsumerState<SettingPage> {
                     value: SpUtil.getBool(spShowLine, defValue: false),
                     onChanged: (open) async {
                       await SpUtil.putBool(spShowLine, open);
+                      setState(() {});
+                    },
+                  ),
+                  settingsDivider,
+                  SettingsSwitchRow(
+                    icon: CupertinoIcons.text_alignleft,
+                    title: "代码自动换行",
+                    value: SpUtil.getBool(spShowWrap, defValue: false),
+                    onChanged: (open) async {
+                      await SpUtil.putBool(spShowWrap, open);
                       setState(() {});
                     },
                   ),
@@ -303,9 +312,7 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final trimmed = result.trim();
     if (trimmed.isEmpty) return;
 
-    HomePageState.updateVersionHistory(
-      VersionHistoryBean(host: host, version: trimmed),
-    );
+    PanelVersionHistory.record(host, trimmed);
     SingleAccountPageState.of(context)?.registerSystemBean(trimmed, false);
     setState(() {});
   }

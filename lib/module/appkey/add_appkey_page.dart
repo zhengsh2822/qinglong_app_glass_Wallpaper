@@ -38,6 +38,7 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
   /// 全部可选权限（与青龙面板 scopes 对应）
   /// 「仪表盘」为青龙 2.22 新增 scope（dashboard），2.21 及更早的面板未提供该
   /// 勾选项，导致旧应用缺少 dashboard 权限、访问 /open/dashboard/* 返回暂无权限
+  /// 只读项为青龙 2.25 新增（:read 仅允许 GET；老面板会忽略未知 scope）
   static const List<String> _allPermissions = [
     '定时任务',
     '环境变量',
@@ -48,6 +49,14 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
     '订阅管理',
     '系统信息',
     '仪表盘',
+    '定时任务（只读）',
+    '环境变量（只读）',
+    '配置文件（只读）',
+    '脚本管理（只读）',
+    '任务日志（只读）',
+    '依赖管理（只读）',
+    '订阅管理（只读）',
+    '仪表盘（只读）',
   ];
 
   List<String> selectedPermissions = ["定时任务"];
@@ -88,6 +97,11 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
     if (text.isEmpty) return;
     if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(text)) {
       "scope key 只能包含字母、数字、下划线".toast();
+      return;
+    }
+    // 青龙 2.25+ 创建/编辑应用时 scopes 传 apps 会直接校验失败（400）
+    if (text == 'apps') {
+      "青龙 2.25 起不再支持 apps 权限".toast();
       return;
     }
     setState(() {
@@ -308,6 +322,11 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
       "请输入名称".toast();
       return;
     }
+    // system 为面板内置应用专用名称（服务端 2.25 禁止创建/编辑为 system）
+    if (_nameController.text.trim() == 'system') {
+      "应用名称不能为 system".toast();
+      return;
+    }
 
     if (selectedPermissions.isEmpty && _customScopes.isEmpty) {
       "请选择权限".toast();
@@ -318,10 +337,11 @@ class _AddAppKeyPageState extends ConsumerState<AddAppKeyPage> {
 
     HttpResponse<NullResponse> response;
 
-    // 预设权限（中文名→key）+ 自定义 scope key（青龙新增权限直接输入）
+    // 预设权限（中文名→key）+ 自定义 scope key（青龙新增权限直接输入）；
+    // 历史遗留的 apps scope 会被 2.25 拒绝，提交时统一剔除
     List<String> scopes = [
       ...AppKeyViewModel.getScopeKeys(selectedPermissions),
-      ..._customScopes,
+      ..._customScopes.where((s) => s != 'apps'),
     ];
 
     Map<String, dynamic> data = {

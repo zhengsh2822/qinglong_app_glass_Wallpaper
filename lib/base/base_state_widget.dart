@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/theme.dart';
+import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/utils/extension.dart';
@@ -53,6 +54,10 @@ class _BaseStateWidgetState<T extends BaseViewModel>
     }
 
     if (viewModel.currentState == PageState.failed) {
+      // 视图模型没带原因时兜底，别只剩一个光秃秃的「重试」
+      final String reason = (viewModel.failReason ?? "").trim().isEmpty
+          ? "加载失败"
+          : viewModel.failReason!;
       return Container(
         alignment: Alignment.center,
         child: Column(
@@ -63,7 +68,7 @@ class _BaseStateWidgetState<T extends BaseViewModel>
                 horizontal: 15,
               ),
               child: Text(
-                viewModel.failReason ?? "",
+                reason,
                 style: TextStyle(
                   color: ref.watch(themeProvider).customSecondaryTextColor,
                   fontSize: 12,
@@ -76,12 +81,7 @@ class _BaseStateWidgetState<T extends BaseViewModel>
             SizedBox(
               width: 100,
               child: ButtonWidget(
-                onTap: () {
-                  viewModel.retry(
-                    context,
-                    showLoading: true,
-                  );
-                },
+                onTap: () => _retry(viewModel),
                 title: "重试",
               ),
             ),
@@ -114,12 +114,7 @@ class _BaseStateWidgetState<T extends BaseViewModel>
             SizedBox(
               width: 100,
               child: ButtonWidget(
-                onTap: () {
-                  viewModel.retry(
-                    context,
-                    showLoading: true,
-                  );
-                },
+                onTap: () => _retry(viewModel),
                 title: "重试",
               ),
             ),
@@ -129,6 +124,14 @@ class _BaseStateWidgetState<T extends BaseViewModel>
     }
 
     return Container();
+  }
+
+  /// 失败态 / 空态的「重试」。
+  void _retry(T viewModel) {
+    SingleAccountPageState.retry(
+      context,
+      () => viewModel.retry(context, showLoading: true),
+    );
   }
 
   @override

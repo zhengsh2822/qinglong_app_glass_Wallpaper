@@ -14,6 +14,9 @@ class UserInfoViewModel {
   String? _passWord;
   bool _useSecertLogined = false;
 
+  /// 本账号是否信任面板的自签证书（默认不信任，证书校验失败时请求直接失败）。
+  bool _allowSelfSigned = false;
+
   UserInfoViewModel({
     String? token,
     String? alias,
@@ -21,6 +24,7 @@ class UserInfoViewModel {
     String? password,
     String? name,
     bool? useSecret,
+    bool? allowSelfSigned,
   }) {
     _token = token;
     _alias = alias;
@@ -28,6 +32,7 @@ class UserInfoViewModel {
     _passWord = password;
     _userName = name;
     _useSecertLogined = useSecret ?? false;
+    _allowSelfSigned = allowSelfSigned ?? false;
   }
 
   void clearCurrentInfo(int index) {
@@ -38,6 +43,7 @@ class UserInfoViewModel {
     _passWord = null;
     _alias = null;
     _useSecertLogined = false;
+    _allowSelfSigned = false;
     // 释放该账号的 Http 缓存/连接池后，把槽位重置为"全新空账号"状态。
     // 关键：不能只 unregister 不重建 —— MultiAccountPage 的 IndexedStack 会保活
     // 各账号页，而 SingleAccountPage.findLoginInfo 只在 initState 注册一次；
@@ -84,26 +90,53 @@ class UserInfoViewModel {
     );
   }
 
+  /// 更新登录态并持久化。
+  ///
+  /// [allowSelfSigned] 传 null 表示沿用当前设置；但换了面板（host 变化）时
+  /// 重置为 false——对自签证书的信任只属于原来那个面板，不跟着账号槽位走。
   void updateToken(
     int index,
     String? host,
     String? token,
     bool useSecret,
-    String? alias,
-  ) {
+    String? alias, {
+    bool? allowSelfSigned,
+  }) {
+    final bool hostChanged = host != null && host != _host;
     if (host != null) {
       _host = host;
     }
     _token = token;
     _alias = alias;
     _useSecertLogined = useSecret;
+    if (allowSelfSigned != null) {
+      _allowSelfSigned = allowSelfSigned;
+    } else if (hostChanged) {
+      _allowSelfSigned = false;
+    }
     getIt<MultiAccountUserInfoViewModel>().updateToken(
       index,
       _host,
       _token,
       _useSecertLogined,
       alias,
+      allowSelfSigned: _allowSelfSigned,
     );
+  }
+
+  /// 开启/关闭本账号对自签证书的信任，并持久化到会话列表。
+  void updateAllowSelfSigned(bool allowed, int index) {
+    updateToken(index, null, _token, _useSecertLogined, _alias,
+        allowSelfSigned: allowed);
+  }
+
+  /// 登录页取消勾选「允许自签证书」：立即收回本账号对该面板已保存的信任。
+  ///
+  /// 自签面板不信任就登录不了，若等「登录成功再保存」，之前允许过的信任就
+  /// 关不掉。登录历史也要同步收回，否则从「历史账号」重新选中时又会勾上。
+  void revokeSelfSignedTrust(int index, String? host) {
+    updateAllowSelfSigned(false, index);
+    getIt<MultiAccountUserInfoViewModel>().revokeSelfSignedTrustInHistory(host);
   }
 
   void updateUserName(
@@ -111,8 +144,9 @@ class UserInfoViewModel {
     String? userName,
     String? password,
     bool secretLogin,
-    String? alias,
-  ) {
+    String? alias, {
+    bool? allowSelfSigned,
+  }) {
     _host = host;
     _useSecertLogined = secretLogin;
     _userName = userName;
@@ -126,6 +160,7 @@ class UserInfoViewModel {
         useSecretLogined: _useSecertLogined,
         password: _passWord,
         alias: _alias,
+        allowSelfSigned: allowSelfSigned ?? (host == _host ? _allowSelfSigned : false),
       ),
     );
   }
@@ -139,6 +174,8 @@ class UserInfoViewModel {
   String? get passWord => _passWord;
 
   bool get useSecretLogined => _useSecertLogined;
+
+  bool get allowSelfSigned => _allowSelfSigned;
 
   String? get alias => _alias ?? _host;
 
@@ -160,6 +197,7 @@ class UserInfoBean {
   bool useSecretLogined = false;
   String? host;
   String? alias;
+  bool allowSelfSigned = false;
 
   UserInfoBean({
     this.userName,
@@ -167,6 +205,7 @@ class UserInfoBean {
     this.useSecretLogined = false,
     this.host,
     this.alias,
+    this.allowSelfSigned = false,
   });
 
   UserInfoBean.fromJson(Map<String, dynamic> json) {
@@ -175,6 +214,7 @@ class UserInfoBean {
     useSecretLogined = json['useSecretLogined'] ?? false;
     host = json['host'];
     alias = json['alias'];
+    allowSelfSigned = json['allowSelfSigned'] ?? false;
   }
 
   Map<String, dynamic> toJson() {
@@ -184,6 +224,7 @@ class UserInfoBean {
     data['useSecretLogined'] = useSecretLogined;
     data['host'] = host;
     data['alias'] = alias;
+    data['allowSelfSigned'] = allowSelfSigned;
     return data;
   }
 }
@@ -193,14 +234,22 @@ class TokenBean {
   bool useSecretLogined = false;
   String? host;
   String? alias;
+  bool allowSelfSigned = false;
 
-  TokenBean({this.token, this.useSecretLogined = false, this.host, this.alias});
+  TokenBean({
+    this.token,
+    this.useSecretLogined = false,
+    this.host,
+    this.alias,
+    this.allowSelfSigned = false,
+  });
 
   TokenBean.fromJson(Map<String, dynamic> json) {
     token = json['token'];
     useSecretLogined = json['useSecretLogined'] ?? false;
     host = json['host'];
     alias = json['alias'];
+    allowSelfSigned = json['allowSelfSigned'] ?? false;
   }
 
   Map<String, dynamic> toJson() {
@@ -209,6 +258,7 @@ class TokenBean {
     data['useSecretLogined'] = useSecretLogined;
     data['host'] = host;
     data['alias'] = alias;
+    data['allowSelfSigned'] = allowSelfSigned;
     return data;
   }
 }

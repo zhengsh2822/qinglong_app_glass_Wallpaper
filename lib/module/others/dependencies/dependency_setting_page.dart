@@ -15,6 +15,7 @@ import 'package:qinglong_app/base/ui/glass_text_field.dart';
 import 'package:qinglong_app/base/ui/keyboard_inset.dart';
 import 'package:qinglong_app/base/ui/loading_widget.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 import 'package:qinglong_app/utils/extension.dart';
 
 /// 依赖设置页面（青龙面板 v2.21+ 系统设置 → 依赖设置）
@@ -118,6 +119,16 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
     }
   }
 
+  /// 保存成功后把输入框回写成实际保存的值（手输的全角标点已转成半角）；
+  /// 请求期间输入框被改过就不动。
+  static void _writeBack(
+    TextEditingController controller,
+    String raw,
+    String saved,
+  ) {
+    if (saved != raw && controller.text == raw) controller.text = saved;
+  }
+
   Future<void> _saveAll() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -125,10 +136,15 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
     final api = SingleAccountPageState.ofApi(context);
 
     // 只发送变化的字段，避免发送无效请求（如代理地址为空时服务器 rm 不存在的文件会 500）
-    final newProxy = _proxyController.text.trim();
-    final newPython = _pythonController.text.trim();
-    final newNode = _nodeController.text.trim();
-    final newLinux = _linuxController.text.trim();
+    // 地址都是手输的：中文输入法打出的全角标点（https：//…）保存前转成半角
+    final rawProxy = _proxyController.text;
+    final rawPython = _pythonController.text;
+    final rawNode = _nodeController.text;
+    final rawLinux = _linuxController.text;
+    final newProxy = normalizeUrlScheme(rawProxy);
+    final newPython = normalizeUrlScheme(rawPython);
+    final newNode = normalizeUrlScheme(rawNode);
+    final newLinux = normalizeUrlScheme(rawLinux);
 
     final labels = <String>[];
     final fns = <Future<HttpResponse<String>> Function()>[];
@@ -183,6 +199,33 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
 
     final allSuccess = results.every((r) => r.success);
     setState(() => _saving = false);
+
+    // 部分成功时，更新已成功字段的 _origXxx，避免下次重复发送
+    // 通过 labels 和 results 的对应关系判断哪些字段成功
+    if (results.isNotEmpty) {
+      for (int i = 0; i < results.length && i < labels.length; i++) {
+        if (!results[i].success) continue;
+        switch (labels[i]) {
+          case '依赖代理':
+            _origProxy = newProxy;
+            _writeBack(_proxyController, rawProxy, newProxy);
+            break;
+          case 'Python镜像源':
+            _origPython = newPython;
+            _writeBack(_pythonController, rawPython, newPython);
+            break;
+          case 'Node镜像源':
+            _origNode = newNode;
+            _writeBack(_nodeController, rawNode, newNode);
+            break;
+          case 'Linux镜像源':
+            _origLinux = newLinux;
+            _writeBack(_linuxController, rawLinux, newLinux);
+            break;
+        }
+      }
+    }
+
 
     if (allSuccess) {
       // 更新原始值，避免重复保存
@@ -256,7 +299,9 @@ class _DependencySettingPageState extends ConsumerState<DependencySettingPage> {
               const SizedBox(height: 16),
               CupertinoButton(
                 color: CyberColors.cyan.withValues(alpha: 0.15),
-                onPressed: _loadConfig,
+                onPressed: () {
+                  SingleAccountPageState.retry(context, _loadConfig);
+                },
                 child: Text(
                   '重试',
                   style: TextStyle(color: CyberColors.cyan, fontSize: 14),

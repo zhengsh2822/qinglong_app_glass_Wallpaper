@@ -82,23 +82,25 @@ class _TaskDetailPageState extends ConsumerState<AppKeyDetailDetailPage> {
                 ),
               ),
               const Spacer(),
-              Center(
-                child: SizedBox(
-                  width: MediaQuery.of(context).size.width - 80,
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    alignment: Alignment.center,
-                    color: Colors.red,
-                    child: const Text(
-                      "删 除",
-                      style: TextStyle(fontSize: 16, color: Colors.white),
+              // 青龙 2.25+：system 为面板内置应用，服务端禁止删除（403）
+              if (widget.bean["name"] != "system")
+                Center(
+                  child: SizedBox(
+                    width: MediaQuery.of(context).size.width - 80,
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      alignment: Alignment.center,
+                      color: Colors.red,
+                      child: const Text(
+                        "删 除",
+                        style: TextStyle(fontSize: 16, color: Colors.white),
+                      ),
+                      onPressed: () {
+                        _del(context, ref);
+                      },
                     ),
-                    onPressed: () {
-                      _del(context, ref);
-                    },
                   ),
                 ),
-              ),
             ],
           ),
         ),

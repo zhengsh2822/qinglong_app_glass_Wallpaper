@@ -85,6 +85,15 @@ class AppKeyViewModel extends BaseViewModel {
       "system": "系统信息",
       // 青龙 2.22 新增 scope
       "dashboard": "仪表盘",
+      // 青龙 2.25 新增只读 scope（:read 仅允许 GET 读取）
+      "crons:read": "定时任务（只读）",
+      "envs:read": "环境变量（只读）",
+      "configs:read": "配置文件（只读）",
+      "scripts:read": "脚本管理（只读）",
+      "logs:read": "任务日志（只读）",
+      "dependencies:read": "依赖管理（只读）",
+      "subscriptions:read": "订阅管理（只读）",
+      "dashboard:read": "仪表盘（只读）",
     };
 
     List<String> result = [];
@@ -113,6 +122,15 @@ class AppKeyViewModel extends BaseViewModel {
       "系统信息": "system",
       // 青龙 2.22 新增 scope
       "仪表盘": "dashboard",
+      // 青龙 2.25 新增只读 scope
+      "定时任务（只读）": "crons:read",
+      "环境变量（只读）": "envs:read",
+      "配置文件（只读）": "configs:read",
+      "脚本管理（只读）": "scripts:read",
+      "任务日志（只读）": "logs:read",
+      "依赖管理（只读）": "dependencies:read",
+      "订阅管理（只读）": "subscriptions:read",
+      "仪表盘（只读）": "dashboard:read",
     };
 
     List<String> result = [];

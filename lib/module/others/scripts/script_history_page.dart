@@ -242,7 +242,12 @@ class _ScriptHistoryPageState extends ConsumerState<ScriptHistoryPage> {
           children: [
             Text(_error!, style: TextStyle(color: secondaryText)),
             const SizedBox(height: 12),
-            CupertinoButton(onPressed: _load, child: const Text('重试')),
+            CupertinoButton(
+              onPressed: () {
+                SingleAccountPageState.retry(context, _load);
+              },
+              child: const Text('重试'),
+            ),
           ],
         ),
       );

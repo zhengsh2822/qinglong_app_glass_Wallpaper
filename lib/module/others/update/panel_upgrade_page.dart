@@ -453,11 +453,13 @@ class _PanelUpgradePageState extends ConsumerState<PanelUpgradePage> {
       return ButtonWidget(
         title: "重试",
         onTap: () {
-          setState(() {
-            _errorMessage = null;
-            _firstErrorAt = null;
+          SingleAccountPageState.retry(context, () {
+            setState(() {
+              _errorMessage = null;
+              _firstErrorAt = null;
+            });
+            _beginDownload();
           });
-          _beginDownload();
         },
       );
     }

@@ -22,6 +22,7 @@ import 'package:qinglong_app/base/ui/feature_grid.dart';
 import 'package:qinglong_app/base/ui/lazy_load_state.dart';
 import 'package:qinglong_app/base/ui/wallpaper_background.dart';
 import 'package:qinglong_app/base/ui/wallpaper_page_route.dart';
+import 'package:qinglong_app/base/ui/feature_icons.dart';
 import 'package:qinglong_app/module/in_app_purchase_page.dart';
 import 'package:qinglong_app/module/others/blur_settings_page.dart';
 import 'package:qinglong_app/module/others/change_account_page.dart';
@@ -391,7 +392,7 @@ class OtherPageState extends ConsumerState<OtherPage>
             children: [
               _buildFeatureButton(
                 title: "仪表盘",
-                imagePath: "assets/images/icon_c.png",
+                leading: const FeatureIconView(AppFeatureIcon.dashboard, size: 28),
                 iconSize: 28,
                 fontSize: 15,
                 onTap: () {
@@ -407,7 +408,7 @@ class OtherPageState extends ConsumerState<OtherPage>
                         ).isUpperVersion2_13_0()
                         ? "订阅管理"
                         : "拉库管理",
-                imagePath: "assets/images/icon_subsctibe.png",
+                leading: const FeatureIconView(AppFeatureIcon.subscribe, size: 28),
                 iconSize: 28,
                 fontSize: 15,
                 onTap: () {
@@ -429,7 +430,7 @@ class OtherPageState extends ConsumerState<OtherPage>
               ),
               _buildFeatureButton(
                 title: "脚本管理",
-                imagePath: "assets/images/icon_s.png",
+                leading: const FeatureIconView(AppFeatureIcon.script, size: 28),
                 iconSize: 28,
                 fontSize: 15,
                 onTap: () {
@@ -438,7 +439,7 @@ class OtherPageState extends ConsumerState<OtherPage>
               ),
               _buildFeatureButton(
                 title: "依赖管理",
-                imagePath: "assets/images/icon_d.png",
+                leading: const FeatureIconView(AppFeatureIcon.dependency, size: 28),
                 iconSize: 28,
                 fontSize: 15,
                 onTap: () {
@@ -872,11 +873,12 @@ class OtherPageState extends ConsumerState<OtherPage>
     }
   }
 
-  /// 统一功能按钮组件（支持图片或图标）
-  /// 顶部4按钮用图片28x28+fontSize15，其余用图标24x24+fontSize16
+  /// 统一功能按钮组件（支持矢量图标 / 图片 / 图标）
+  /// 顶部4按钮用矢量图标 [leading]（FeatureIconView 28x28）+fontSize15，其余用图标24x24+fontSize16
   Widget _buildFeatureButton({
     required String title,
     required GestureTapCallback onTap,
+    Widget? leading,
     String? imagePath,
     IconData? icon,
     double iconSize = 24,
@@ -892,7 +894,9 @@ class OtherPageState extends ConsumerState<OtherPage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (imagePath != null)
+              if (leading != null)
+                leading
+              else if (imagePath != null)
                 Image.asset(
                   imagePath,
                   width: iconSize,

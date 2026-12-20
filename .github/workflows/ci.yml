@@ -1,0 +1,41 @@
+name: CI (analyze + test)
+
+# 质量门禁：每次推送与 PR 都跑静态检查和单元测试。
+# 只做 analyze / test，不产出安装包（IPA 由 build_ios_ipa.yml 按指令触发）。
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+# 同一分支的新提交取消尚未结束的旧任务
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # 与本地及 iOS 云构建钉在同一版本（Flutter 3.47.9 / Dart 3.13.7），
+          # 避免低版本编译失败或不同版本的 lint 结果不一致
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test --reporter expanded

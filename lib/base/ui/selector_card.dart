@@ -42,6 +42,7 @@ class SelectorCard extends ConsumerStatefulWidget {
     required this.items,
     this.initiallyExpanded = false,
     this.collapseOnSelect = true,
+    this.onExpandedChanged,
   });
 
   /// 标题行主文本（当前值 / 文件夹名）
@@ -58,6 +59,9 @@ class SelectorCard extends ConsumerStatefulWidget {
   /// 点击选项后是否自动收起（跳转类选项传 false）
   final bool collapseOnSelect;
 
+  /// 展开/收起状态变化回调（用于展开时懒加载子项，如任务日志目录分页）
+  final ValueChanged<bool>? onExpandedChanged;
+
   @override
   ConsumerState<SelectorCard> createState() => _SelectorCardState();
 }
@@ -65,7 +69,11 @@ class SelectorCard extends ConsumerStatefulWidget {
 class _SelectorCardState extends ConsumerState<SelectorCard> {
   late bool _expanded = widget.initiallyExpanded;
 
-  void _toggle() => setState(() => _expanded = !_expanded);
+  void _toggle() {
+    final bool next = !_expanded;
+    setState(() => _expanded = next);
+    widget.onExpandedChanged?.call(next);
+  }
 
   @override
   Widget build(BuildContext context) {

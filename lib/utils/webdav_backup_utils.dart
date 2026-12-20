@@ -12,6 +12,7 @@ import 'package:qinglong_app/base/userinfo_viewmodel.dart';
 import 'package:qinglong_app/main.dart';
 import 'package:qinglong_app/module/env/env_bean.dart';
 import 'package:qinglong_app/utils/crypto_utils.dart';
+import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 import 'package:qinglong_app/utils/utils.dart';
 import 'package:qinglong_app/utils/webdav_client.dart';
@@ -44,6 +45,13 @@ class WebDavBackupUtils {
         SpUtil.getString(spWebDavEncryptPass, defValue: "").isNotEmpty;
   }
 
+  /// 是否信任 WebDAV 服务器的自签证书（WebDAV 设置里的开关，默认关）
+  static bool get allowSelfSigned =>
+      SpUtil.getBool(spWebDavAllowSelfSigned, defValue: false);
+
+  /// 配置的 WebDAV 服务器地址（未配置为空串）
+  static String get serverAddress => _cfg(spWebDavUrl);
+
   /// 构造客户端（未配置则抛异常）
   static WebDavClient _requireClient() {
     final url = _cfg(spWebDavUrl);
@@ -52,7 +60,12 @@ class WebDavBackupUtils {
     if (url.isEmpty || user.isEmpty || pass.isEmpty) {
       throw Exception("请先配置 WebDAV 服务器地址、账号和应用密码");
     }
-    return WebDavClient(url, user: user, password: pass);
+    return WebDavClient(
+      url,
+      user: user,
+      password: pass,
+      allowSelfSigned: allowSelfSigned,
+    );
   }
 
   static String _requireEncryptPass() {
@@ -237,10 +250,21 @@ class WebDavBackupUtils {
         DateTime.now().toIso8601String(),
       );
       await backupAll(index);
+    } on WebDavCertificateException catch (e) {
+      logger.e("WebDAV 自动备份失败: $e");
+      // 自动备份平时是静默的，但证书校验失败必须说一声：自签证书的用户
+      // 升级后如果不提示，备份悄悄停了自己不知道
+      if (!_certificateRejectionNotified) {
+        _certificateRejectionNotified = true;
+        "WebDAV 证书校验失败，自动备份已暂停".toast();
+      }
     } catch (e) {
       logger.e("WebDAV 自动备份失败: $e");
     }
   }
+
+  /// 证书校验失败的提示每次运行只出一次（自动备份会在每次改动后触发）。
+  static bool _certificateRejectionNotified = false;
 
   /// 下载数据快照并还原（env 清空重建 / 订阅重建 / config 覆盖 / 账号合并）。
   /// [encPass] 为用户在还原时手动输入的加密口令。失败抛 Exception。
@@ -352,6 +376,7 @@ class WebDavBackupUtils {
               bean.token,
               bean.useSecretLogined,
               bean.alias,
+              allowSelfSigned: bean.allowSelfSigned,
             );
           }
         } catch (_) {}

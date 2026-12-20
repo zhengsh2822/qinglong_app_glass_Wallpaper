@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qinglong_app/base/http/http.dart';
+import 'package:qinglong_app/base/http/entries_loader.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/routes.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
@@ -38,6 +39,11 @@ class ScriptPage extends ConsumerStatefulWidget {
 class _ScriptPageState extends ConsumerState<ScriptPage>
     with LazyLoadState<ScriptPage> {
   List<ScriptData> list = [];
+
+  bool get _is25 => SingleAccountPageState.isPanel25(context);
+
+  /// 青龙 2.25+：脚本目录分页（/scripts/entries），目录首次展开时懒加载子项
+  final Set<String> _loadedScriptDirs = {};
 
   String? path;
 
@@ -185,6 +191,14 @@ class _ScriptPageState extends ConsumerState<ScriptPage>
                                 _treeViewController = _treeViewController
                                     .copyWith(children: updated);
                               });
+                              // 2.25+：目录子项按需懒加载（entries 分页）
+                              if (!node.expanded &&
+                                  _is25 &&
+                                  node.isParent &&
+                                  node.children.isEmpty &&
+                                  !_loadedScriptDirs.contains(key)) {
+                                _loadScriptChildren(key);
+                              }
                             }
                           },
                           onDeleteSelfClick: (ScriptData data) {
@@ -235,28 +249,80 @@ class _ScriptPageState extends ConsumerState<ScriptPage>
   }
 
   Future<void> loadData() async {
-    HttpResponse<List<ScriptData>> response =
-        await SingleAccountPageState.ofApi(context).scripts();
-
-    if (response.success) {
-      if (response.bean == null || response.bean!.isEmpty) {
-        "暂无数据".toast();
-      }
-      list.clear();
-      response.bean?.removeWhere(
-        (element) =>
-            element.title == "node_modules" ||
-            element.title == "__pycache__" ||
-            element.title == ".git" ||
-            element.title.endsWith(".pyc"),
+    late List<ScriptData> data;
+    if (_is25) {
+      // 青龙 2.25+：脚本目录改走 /scripts/entries 分页接口；首屏只拉根目录，
+      // 各子目录首次展开时按需加载（_loadScriptChildren）
+      final result = await fetchAllDirectoryEntries(
+        SingleAccountPageState.ofApi(context).scriptsEntries,
       );
-      _filterCacheFiles(response.bean);
-      list.addAll(response.bean ?? []);
-      _treeViewController = TreeViewController(children: list);
-      setState(() {});
+      if (!mounted) return;
+      if (result.error != null && result.rows.isEmpty) {
+        result.error!.toast();
+        return;
+      }
+      data = result.rows.map((r) => ScriptData.fromMap(r)).toList();
+      _loadedScriptDirs.clear();
     } else {
-      response.message?.toast();
+      HttpResponse<List<ScriptData>> response =
+          await SingleAccountPageState.ofApi(context).scripts();
+      if (response.success) {
+        data = response.bean ?? <ScriptData>[];
+      } else {
+        response.message?.toast();
+        return;
+      }
     }
+    if (data.isEmpty) {
+      "暂无数据".toast();
+    }
+    list.clear();
+    data.removeWhere(
+      (element) =>
+          element.title == "node_modules" ||
+          element.title == "__pycache__" ||
+          element.title == ".git" ||
+          element.title.endsWith(".pyc"),
+    );
+    _filterCacheFiles(data);
+    list.addAll(data);
+    _treeViewController = TreeViewController(children: list);
+    setState(() {});
+  }
+
+  /// 展开目录时懒加载其直接子项（青龙 2.25+ /scripts/entries 分页）
+  Future<void> _loadScriptChildren(String key) async {
+    if (_loadedScriptDirs.contains(key)) return;
+    _loadedScriptDirs.add(key);
+    final result = await fetchAllDirectoryEntries(
+      SingleAccountPageState.ofApi(context).scriptsEntries,
+      path: key,
+    );
+    if (!mounted) return;
+    if (result.error != null && result.rows.isEmpty) {
+      _loadedScriptDirs.remove(key);
+      result.error!.toast();
+      return;
+    }
+    List<ScriptData> children =
+        result.rows.map((r) => ScriptData.fromMap(r)).toList();
+    children.removeWhere(
+      (element) =>
+          element.title == "node_modules" ||
+          element.title == "__pycache__" ||
+          element.title == ".git" ||
+          element.title.endsWith(".pyc"),
+    );
+    _filterCacheFiles(children);
+    final ScriptData? current = _treeViewController.getNode(key);
+    if (current == null) return;
+    final List<ScriptData> updated = _treeViewController.updateNode(
+      key,
+      current.copyWith(children: children),
+    );
+    setState(() {
+      _treeViewController = _treeViewController.copyWith(children: updated);
+    });
   }
 
   @override

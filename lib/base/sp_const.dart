@@ -16,6 +16,8 @@ const String spSubscribeBackTime = "subscribeBackTime";
 const String spConfigBackTime = "configBackTime";
 const String spICloud = "spICloud";
 const String spShowLine = "spShowLine";
+// 代码编辑器自动换行（bool，默认 false=不换行横向滚动）
+const String spShowWrap = "spShowWrap";
 const String spUseWebCodeEditor = "spUseWebCodeEditor";
 const String spAutoShowLog = "spAutoShowLog";
 const String spVersioCodeHistory = "spVersioCodeHistory";
@@ -56,6 +58,8 @@ const String spWebDavPassword = "spWebDavPassword"; // 应用密码（坚果云�
 const String spWebDavDir = "spWebDavDir"; // 远程目录，默认 /qinglong_app_backup
 const String spWebDavEncryptPass = "spWebDavEncryptPass"; // 备份加密口令
 const String spWebDavAuto = "spWebDavAuto"; // 自动备份开关，默认关
+const String spWebDavAllowSelfSigned =
+    "spWebDavAllowSelfSigned"; // 允许 WebDAV 服务器的自签证书，默认关
 const String spWebDavLastBackTime = "spWebDavLastBackTime"; // 上次手动备份时间
 const String spWebDavLastAutoBackTime =
     "spWebDavLastAutoBackTime";

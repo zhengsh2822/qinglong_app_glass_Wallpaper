@@ -35,7 +35,7 @@ class ContainerReveal extends StatelessWidget {
     this.sourceBlurSigma = 10,
     this.sourceHighlightOpacity = 0.06,
     this.sourceBorderColor = const Color(0xFF00F0FF),
-    this.pageBackground = const Color(0xFF080A0D),
+    this.pageBackground = const Color(0xFF080808),
     this.pageFade,
     this.reverseFade = false,
   });

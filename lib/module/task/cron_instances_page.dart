@@ -43,10 +43,35 @@ class CronInstancesPageState extends ConsumerState<CronInstancesPage> {
   String? _errorMsg;
   List<Map<String, dynamic>> _items = [];
 
+  /// 青龙 2.25+：分页拉取（paged=true&limit=25，before 为上一页最后一条 id），
+  /// 滚动到底加载更多
+  static const int _pageSize = 25;
+  bool _pagedMode = false;
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  int? _beforeId;
+  ScrollController? _scrollController;
+
+  bool get _is25 => SingleAccountPageState.isPanel25(context);
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pagedMode = _is25;
+      if (_pagedMode) {
+        _scrollController = ScrollController()..addListener(_onScroll);
+      }
+      _loadData();
+    });
+  }
+
+  void _onScroll() {
+    final c = _scrollController;
+    if (c == null || !c.hasClients) return;
+    if (_hasMore && !_loadingMore && c.position.pixels >= c.position.maxScrollExtent - 200) {
+      _loadMore();
+    }
   }
 
   Future<void> _loadData() async {
@@ -57,15 +82,54 @@ class CronInstancesPageState extends ConsumerState<CronInstancesPage> {
       });
       return;
     }
-    final res = await SingleAccountPageState.ofApi(
-      context,
-    ).cronInstances(widget.cronId);
+    final api = SingleAccountPageState.ofApi(context);
+    if (_pagedMode) {
+      final res = await api.cronInstancesPaged(widget.cronId, limit: _pageSize);
+      if (!mounted) return;
+      final rows = _parseList(res.bean);
+      setState(() {
+        _loading = false;
+        _items = rows;
+        _hasMore = rows.length >= _pageSize;
+        _beforeId =
+            rows.isNotEmpty ? (rows.last['id'] as num?)?.toInt() : null;
+        _errorMsg = res.success ? null : (res.message ?? '加载失败');
+      });
+      return;
+    }
+    final res = await api.cronInstances(widget.cronId);
     if (!mounted) return;
     setState(() {
       _loading = false;
       _items = _parseList(res.bean);
       _errorMsg = res.success ? null : (res.message ?? '加载失败');
     });
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore || _beforeId == null) return;
+    setState(() => _loadingMore = true);
+    final res = await SingleAccountPageState.ofApi(
+      context,
+    ).cronInstancesPaged(widget.cronId, limit: _pageSize, before: _beforeId);
+    if (!mounted) return;
+    final rows = _parseList(res.bean);
+    setState(() {
+      _loadingMore = false;
+      if (!res.success) return;
+      _items = [..._items, ...rows];
+      _hasMore = rows.length >= _pageSize;
+      if (rows.isNotEmpty) {
+        _beforeId = (rows.last['id'] as num?)?.toInt() ?? _beforeId;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController?.removeListener(_onScroll);
+    _scrollController?.dispose();
+    super.dispose();
   }
 
   List<Map<String, dynamic>> _parseList(String? raw) {
@@ -137,6 +201,7 @@ class CronInstancesPageState extends ConsumerState<CronInstancesPage> {
       body = RefreshIndicator(
         onRefresh: _loadData,
         child: ListView.separated(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.only(
             left: AppleColors.spaceMd,
@@ -144,10 +209,28 @@ class CronInstancesPageState extends ConsumerState<CronInstancesPage> {
             top: AppleColors.spaceMd,
             bottom: MediaQuery.of(context).viewPadding.bottom + 30,
           ),
-          itemCount: _items.length,
-          separatorBuilder: (_, _) =>
-              const SizedBox(height: AppleColors.spaceMd),
-          itemBuilder: (context, index) => _buildItemCard(isCyber, index),
+          itemCount:
+              _items.length +
+              (_pagedMode && (_hasMore || _loadingMore) ? 1 : 0),
+          separatorBuilder:
+              (_, _) => const SizedBox(height: AppleColors.spaceMd),
+          itemBuilder: (context, index) {
+            if (index >= _items.length) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    _loadingMore ? '加载中…' : '上滑加载更多',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ref.watch(themeProvider).themeColor.descColor(),
+                    ),
+                  ),
+                ),
+              );
+            }
+            return _buildItemCard(isCyber, index);
+          },
         ),
       );
     }

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 
 /// 模型服务返回的单个可选模型。
 ///
@@ -98,6 +99,12 @@ const List<LlmBaseUrlPreset> llmBaseUrlPresets = <LlmBaseUrlPreset>[
   LlmBaseUrlPreset(
     name: '通义千问（阿里云百炼）',
     url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    group: '国内',
+    protocol: 'openai_chat',
+  ),
+  LlmBaseUrlPreset(
+    name: '蚂蚁数科 MaaS',
+    url: 'https://maas-api.antdigital.com/v1',
     group: '国内',
     protocol: 'openai_chat',
   ),
@@ -291,7 +298,8 @@ Future<List<LlmModelOption>> fetchLlmModels({
 
 /// 补全协议头并去掉结尾斜杠；云端服务默认 https。
 String _normalizeBase(String raw) {
-  var base = raw.trim();
+  // 先规范协议头：中文输入法可能打出「ｈｔｔｐｓ：//」或大写
+  var base = normalizeUrlScheme(raw);
   if (base.isEmpty) return '';
   if (!base.startsWith('http://') && !base.startsWith('https://')) {
     base = 'https://$base';

@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
+import 'package:qinglong_app/utils/address_text.dart';
 import 'package:qinglong_app/utils/sp_utils.dart';
 
 import '../main.dart';
@@ -13,27 +14,34 @@ class Utils {
   /// 规范化面板地址输入（登录页域名框等 host 入口共用）
   ///
   /// - 无 scheme 时自动补 `http://`
+  /// - 中文输入法打出的全角字符转成半角：`https：//127。0。0。1：5700` →
+  ///   `https://127.0.0.1:5700`（不转的话识别不出 https，还会被当成没写协议头）
+  /// - 协议头大小写不敏感：`HTTPS://` 同样按 https 处理
   /// - 去掉结尾多余的 `/`（避免与相对路径拼接出现 `//`）
   /// - 裸 IPv6 字面量自动补方括号：`240e:1a2b::1:5700` → `http://[240e:1a2b::1]:5700`
   ///   URI 语法要求 IPv6 必须用 `[]` 包裹，否则 `Uri.parse` 会把最后一个冒号后的内容
   ///   当成端口并抛 `FormatException: Invalid port`，导致登录直接失败。
   /// 返回可直接作为 Dio baseUrl 使用的地址；空输入原样返回。
   static String normalizeHost(String raw) {
-    var host = raw.trim();
-    if (host.isEmpty) return host;
+    final String input = toHalfWidth(raw).trim();
+    if (input.isEmpty) return input;
+    var host = input;
 
     String scheme = "http://";
-    if (host.startsWith("https://")) {
+    if (host.length >= 8 &&
+        host.substring(0, 8).toLowerCase() == "https://") {
       scheme = "https://";
-      host = host.substring("https://".length);
-    } else if (host.startsWith("http://")) {
-      host = host.substring("http://".length);
+      host = host.substring(8);
+    } else if (host.length >= 7 &&
+        host.substring(0, 7).toLowerCase() == "http://") {
+      host = host.substring(7);
     }
 
     while (host.endsWith("/")) {
       host = host.substring(0, host.length - 1);
     }
-    if (host.isEmpty) return raw.trim();
+    // 只有协议头：原样返回（半角化后的输入）
+    if (host.isEmpty) return input;
 
     return "$scheme${_wrapIpv6IfNeeded(host)}";
   }
@@ -162,6 +170,31 @@ class Utils {
     } else {
       return DateFormat("yyyy/M/d HH:mm").format(chatTime);
     }
+  }
+
+  /// 毫秒时间戳（或数字字符串）→ 完整本地时间 `yyyy-MM-dd HH:mm:ss`。
+  /// 用于青龙 2.25 调度诊断类时间（触发记录、调度异常、调度统计）；
+  /// 缺失/非法/<=0 返回 [fallback]。
+  static String formatTimestampMs(dynamic value, {String fallback = '-'}) {
+    if (value == null) return fallback;
+    final int? ms =
+        value is num ? value.toInt() : int.tryParse(value.toString());
+    if (ms == null || ms <= 0) return fallback;
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
+        '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+  }
+
+  /// 毫秒时间戳（或数字字符串）→ 本地时钟 `HH:mm:ss`（调度统计「从 xx 起统计」）。
+  static String formatClockMs(dynamic value, {String fallback = '—'}) {
+    if (value == null) return fallback;
+    final int? ms =
+        value is num ? value.toInt() : int.tryParse(value.toString());
+    if (ms == null || ms <= 0) return fallback;
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
   }
 
   /// 账号级 SharedPreferences key：同一偏好按账号槽位隔离，互不覆盖。

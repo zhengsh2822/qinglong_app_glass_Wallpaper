@@ -32,20 +32,24 @@ class AgentToast {
       reverseDuration: const Duration(milliseconds: 150),
     );
 
+    late final OverlayEntry entry;
+
     void remove() {
-      if (_entry == null) return;
-      final entry = _entry;
+      // 只允许移除当前这一条 toast：旧 toast 残留的延时回调不能清掉新 toast 的
+      // 全局状态，否则新 toast 的 _entry 被误置空，其延时回调会直接 return，
+      // 导致「获取模型失败」这类后弹出的提示永远不消失。
+      if (!identical(_entry, entry)) return;
       _entry = null;
       _dismiss = null;
       controller.reverse().whenComplete(() {
-        entry?.remove();
+        entry.remove();
         controller.dispose();
       });
     }
 
     _dismiss = remove;
 
-    final entry = OverlayEntry(
+    entry = OverlayEntry(
       builder: (ctx) {
         return Positioned(
           left: 24,

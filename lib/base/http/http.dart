@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' as foundation;
 
+import 'package:qinglong_app/base/http/certificate_error.dart';
 import 'package:qinglong_app/base/http/http_cache.dart';
 import 'package:qinglong_app/base/http/token_interceptor.dart';
 import 'package:qinglong_app/base/http/url.dart';
@@ -30,7 +31,34 @@ class Http {
   String host;
   int index;
 
-  Http(this.host, this.index) {
+  /// 本账号是否信任面板的自签证书。默认关闭：证书校验失败时请求直接失败，
+  /// 由用户在登录页显式开启，或在失败时的确认弹窗里为本账号开启。
+  bool allowSelfSigned;
+
+  /// 证书校验失败时「是否信任自签证书」的询问；并发失败共用同一结果，只弹一次。
+  Future<bool>? _selfSignedTrust;
+
+  /// 后台账号的请求因证书校验失败而失败过，还没问过用户。
+  ///
+  /// 后台账号不打扰（同 [pendingExitLogin]），切换到该账号时由
+  /// MultiAccountPageState.updateIndex 调用 [resolvePendingCertificatePrompt] 补问。
+  bool pendingCertificatePrompt = false;
+
+  /// 用户允许本账号信任面板的自签证书后回调（HomePage 用它重取版本号、
+  /// 重新拉起失败的页面）。
+  Future<void> Function()? onSelfSignedTrustGranted;
+
+  /// 证书校验失败的错误码，调用方可据此给出针对性引导。
+  static const int codeCertificateRejected = -1002;
+
+  /// 证书校验失败时给用户的统一提示。
+  ///
+  /// 要能在系统 Toast 的两行内显示完整（实测约 15 字/行），超出会把关键的
+  /// 「允许自签证书」截掉。
+  static const String certificateRejectedMessage =
+      "证书校验失败：请在登录页勾选「允许自签证书」后重试";
+
+  Http(this.host, this.index, {this.allowSelfSigned = false}) {
     _init();
   }
 
@@ -46,12 +74,26 @@ class Http {
       ),
     );
     _dio?.interceptors.add(TokenInterceptor(host, index));
-    (_dio?.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () {
-      final HttpClient client = HttpClient();
+    _dio?.interceptors.add(InterceptorsWrapper(onError: _onCertificateError));
+    _dio!.httpClientAdapter = createAdapter(host);
+  }
+
+  /// 创建网络适配器。
+  @foundation.protected
+  HttpClientAdapter createAdapter(String host) {
+    final IOHttpClientAdapter adapter = IOHttpClientAdapter();
+    adapter.createHttpClient = () => configureCertificateCheck(HttpClient());
+    return adapter;
+  }
+
+  /// 给底层客户端装证书放行回调：只有本账号信任自签证书时才放行，
+  /// 否则保持系统校验（校验失败的请求直接失败）。
+  HttpClient configureCertificateCheck(HttpClient client) {
+    if (allowSelfSigned) {
       client.badCertificateCallback =
           (X509Certificate cert, String host, int port) => true;
-      return client;
-    };
+    }
+    return client;
   }
 
   void _init() {
@@ -62,7 +104,17 @@ class Http {
 
   void clear() {
     _dio = null;
+    _selfSignedTrust = null;
+    pendingCertificatePrompt = false;
     HttpCache.clearAccount(index);
+  }
+
+  /// 用户主动重试（失败页「重试」按钮）时重新允许证书询问。
+  ///
+  /// 弹窗点过「取消」后，同一批请求不再连环弹窗；但用户主动点「重试」是新的
+  /// 意图，必须再问一次，否则重试既不弹窗也没有任何反馈。
+  void resetCertificatePrompt() {
+    _selfSignedTrust = null;
   }
 
   Future<HttpResponse<T>> get<T>(
@@ -425,6 +477,7 @@ class Http {
       }
       return "服务器返回异常格式";
     } on DioException catch (e) {
+      if (isCertificateError(e)) return certificateRejectedMessage;
       if (e.response?.statusCode == 401) {
         await _handleTokenExpired();
         return "登录已过期，请重试";
@@ -512,6 +565,13 @@ class Http {
         if (bodyPreview.length > 200) {
           bodyPreview = bodyPreview.substring(0, 200);
         }
+      }
+      if (isCertificateError(e)) {
+        return GetBytesResult.fail(
+          code: codeCertificateRejected,
+          message: certificateRejectedMessage,
+          bodyPreview: bodyPreview,
+        );
       }
       if (status == 401) {
         await _handleTokenExpired();
@@ -602,6 +662,13 @@ class Http {
         if (bodyPreview.length > 200) {
           bodyPreview = bodyPreview.substring(0, 200);
         }
+      }
+      if (isCertificateError(e)) {
+        return GetBytesResult.fail(
+          code: codeCertificateRejected,
+          message: certificateRejectedMessage,
+          bodyPreview: bodyPreview,
+        );
       }
       if (status == 401) {
         await _handleTokenExpired();
@@ -918,9 +985,109 @@ class Http {
     return message.contains("暂无权限");
   }
 
+  /// TLS 证书校验失败（自签 / 过期 / 域名不匹配），见 [isCertificateVerifyFailure]。
+  static bool isCertificateError(DioException e) =>
+      isCertificateVerifyFailure(e);
+
+  /// 证书校验失败的统一处理。
+  ///
+  /// 已信任自签证书、或非证书类握手错误时原样放行。不是当前激活账号时也不
+  /// 打扰：记下待询问（见 [pendingCertificatePrompt]）后原样放行。否则只询问
+  /// 一次：用户同意则为该账号持久化开启信任、重建 Dio，并把这次请求重发一次。
+  Future<void> _onCertificateError(
+    DioException e,
+    ErrorInterceptorHandler handler,
+  ) async {
+    if (allowSelfSigned || !isCertificateError(e)) {
+      handler.next(e);
+      return;
+    }
+    if (MultiAccountPageState.currentAccountIndex != index) {
+      pendingCertificatePrompt = true;
+      handler.next(e);
+      return;
+    }
+    try {
+      final bool allowed = await (_selfSignedTrust ??=
+          confirmSelfSignedTrust());
+      if (!allowed) {
+        handler.next(e);
+        return;
+      }
+      // 并发失败共用同一结果：只由第一个续体重建连接，避免掐断其它重发中的请求
+      if (!allowSelfSigned) {
+        _grantSelfSignedTrust();
+      }
+      handler.resolve(await _dio!.fetch(e.requestOptions));
+    } on DioException catch (retryError) {
+      handler.next(retryError);
+    } catch (err) {
+      logger.e(err);
+      handler.next(e);
+    }
+  }
+
+  /// 切换到本账号时补问后台期间积压的证书询问。
+  ///
+  /// 没有积压时不做任何事。用户同意则开启信任、重建连接并通知页面重新加载；
+  /// 拒绝则保持不信任，由失败页的「重试」再次询问。
+  Future<void> resolvePendingCertificatePrompt() async {
+    if (!pendingCertificatePrompt) return;
+    pendingCertificatePrompt = false;
+    if (allowSelfSigned) return;
+
+    final bool allowed = await (_selfSignedTrust ??= confirmSelfSignedTrust());
+    if (!allowed || allowSelfSigned) return;
+    _grantSelfSignedTrust();
+  }
+
+  /// 为本账号开启自签证书信任：重建连接，并通知页面重新加载。
+  /// 信任本身已由 [confirmSelfSignedTrust] 在用户同意时持久化。
+  void _grantSelfSignedTrust() {
+    allowSelfSigned = true;
+    _rebuildDio();
+    unawaited(onSelfSignedTrustGranted?.call());
+  }
+
+  /// 询问用户是否为当前账号信任面板的自签证书；同意后持久化并返回 true。
+  Future<bool> confirmSelfSignedTrust() async {
+    final navigatorKey = getIt<GlobalKey<NavigatorState>>(
+      instanceName: index.toString(),
+    );
+    final context = navigatorKey.currentContext;
+    if (context == null || !context.mounted) return false;
+
+    final allowed = await showConfirmDialog(
+      context,
+      title: '证书校验失败',
+      content:
+          '无法验证面板 $host 的证书（自签、过期或与域名不匹配）。\n\n'
+          '仅当这是你自己的面板、且确实使用自签证书时才选择允许。'
+          '允许后本账号将不再校验该面板的证书，可在登录页关闭「允许自签证书」。',
+      cancelLabel: '取消',
+      confirmLabel: '允许自签证书',
+      danger: false,
+    );
+    if (allowed != true) return false;
+
+    if (getIt.isRegistered<UserInfoViewModel>(instanceName: index.toString())) {
+      getIt<UserInfoViewModel>(instanceName: index.toString())
+          .updateAllowSelfSigned(true, index);
+    }
+    return true;
+  }
+
   HttpResponse<T> exceptionHandler<T>(DioException e, String path) {
     try {
       logger.e(e);
+      // 证书校验失败：重建连接、静默重登都无济于事，不触发重试，直接给出可操作的提示
+      if (isCertificateError(e)) {
+        return HttpResponse<T>(
+          success: false,
+          message: certificateRejectedMessage,
+          code: codeCertificateRejected,
+        );
+      }
       if (e.response?.statusCode == 401 && !Url.inWhiteList(path)) {
         // OpenAPI 应用 scope 不足：不触发静默刷新（重登也无法获得权限），
         // 直接返回明确提示引导用户去「应用设置」勾选对应权限

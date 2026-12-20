@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:qinglong_app/base/base_viewmodel.dart';
 import 'package:qinglong_app/base/http/http.dart';
@@ -32,20 +34,27 @@ class TaskViewModel extends BaseViewModel {
 
   bool runAllTasked = false;
 
+  /// 加载代次：加载途中可能被新一轮加载取代（如面板证书被允许后重新拉取），
+  /// 旧一轮的结果直接丢弃，避免旧接口（兜底版本号）的数据覆盖新一轮。
+  int _loadGeneration = 0;
+
   Future<void> loadData(BuildContext context, [isLoading = true]) async {
+    final int generation = ++_loadGeneration;
     if (isLoading && list.isEmpty) {
       loading(notify: true);
     }
 
-    final tasks = await _fetchTasks(context);
+    final result = await _fetchTasks(context);
     if (!context.mounted) return;
-    if (tasks == null) {
+    if (generation != _loadGeneration) return;
+    if (result.tasks == null) {
       list.clear();
-      failed(null, notify: true);
+      failed(result.error, notify: true);
       return;
     }
     list.clear();
-    list.addAll(tasks);
+    list.addAll(result.tasks!);
+    if (!context.mounted) return;
     sortList(context);
     success();
     // 同步"运行中"快照，确保加载后启动轮询首轮不会因快照为空而误判有变化
@@ -58,25 +67,31 @@ class TaskViewModel extends BaseViewModel {
     }
   }
 
-  /// 按青龙版本分支拉取任务列表（成功返回解析后的列表，失败返回 null）。
-  Future<List<TaskBean>?> _fetchTasks(BuildContext context) {
+  /// 按青龙版本分支拉取任务列表：成功返回列表，失败返回给用户看的失败原因。
+  Future<({List<TaskBean>? tasks, String? error})> _fetchTasks(
+    BuildContext context,
+  ) async {
     if (getIt<SystemBean>(
       instanceName: (SingleAccountPageState.of(context)?.index ?? 0).toString(),
     ).isUpperVersion2_13_9()) {
-      return SingleAccountPageState.ofApi(context).crons2_13_09().then((temp) {
-        if (temp.success && temp.bean != null) {
-          return temp.bean!.data ?? [];
-        }
-        return null;
-      });
+      final temp = await SingleAccountPageState.ofApi(context).crons2_13_09();
+      if (temp.success && temp.bean != null) {
+        return (tasks: temp.bean!.data ?? [], error: null);
+      }
+      return (tasks: null, error: _loadErrorText(temp.message));
     } else {
-      return SingleAccountPageState.ofApi(context).crons().then((result) {
-        if (result.success && result.bean != null) {
-          return result.bean!;
-        }
-        return null;
-      });
+      final result = await SingleAccountPageState.ofApi(context).crons();
+      if (result.success && result.bean != null) {
+        return (tasks: result.bean, error: null);
+      }
+      return (tasks: null, error: _loadErrorText(result.message));
     }
+  }
+
+  /// 失败态显示的原因；接口没给提示时兜底，别只剩一个光秃秃的「重试」。
+  static String _loadErrorText(String? message) {
+    final String text = (message ?? "").trim();
+    return text.isEmpty ? "加载失败" : text;
   }
 
   // ------------------------------------------------------------------
@@ -99,9 +114,9 @@ class TaskViewModel extends BaseViewModel {
   /// 对比最新任务列表里的"运行中"集合，若与上一轮一致则静默跳过（不刷新），
   /// 一旦有任务开始/结束就正常刷新一次。供 TaskPage 定时轮询调用。
   Future<bool> pollRunning(BuildContext context) async {
-    final tasks = await _fetchTasks(context);
-    if (!context.mounted) return false;
+    final tasks = (await _fetchTasks(context)).tasks;
     if (tasks == null) return false;
+    if (!context.mounted) return false;
 
     final newRunning =
         tasks
@@ -211,14 +226,39 @@ class TaskViewModel extends BaseViewModel {
   }
 
   Future<void> runCrons(BuildContext context, List<String> crons) async {
-    HttpResponse<NullResponse> result = await SingleAccountPageState.ofApi(
+    HttpResponse<String> result = await SingleAccountPageState.ofApi(
       context,
     ).startTasks(crons);
     if (!context.mounted) return;
     if (result.success) {
+      if (!context.mounted) return;
+      // 青龙 2.25+：run 返回 [{taskId, triggerId, state, reason}]；
+      // 单实例任务正在运行时手动触发会被跳过（state=skipped, reason=overlap）
+      final int skipped = parseRunSkippedCount(result.bean);
+      if (skipped > 0) {
+        "任务正在运行，已跳过本次手动触发".toast();
+      }
       loadData(context, false);
     } else {
       failToast(result.message, notify: true);
+    }
+  }
+
+  /// 解析 PUT /crons/run 返回的 triggers 数组中被跳过的数量（老面板为空 → 0）
+  static int parseRunSkippedCount(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return 0;
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is! List) return 0;
+      int skipped = 0;
+      for (final dynamic item in decoded) {
+        if (item is Map && item['state']?.toString() == 'skipped') {
+          skipped++;
+        }
+      }
+      return skipped;
+    } catch (_) {
+      return 0;
     }
   }
 
