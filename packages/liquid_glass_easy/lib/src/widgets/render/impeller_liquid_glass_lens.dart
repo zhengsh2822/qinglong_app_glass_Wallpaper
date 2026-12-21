@@ -1,5 +1,5 @@
 import 'dart:ui' as ui;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../lens/liquid_glass_transform_tracking.dart';
@@ -68,6 +68,12 @@ class _RenderLensXformProbe extends RenderProxyBox
 /// resolution. When the view is full-screen at the window origin the
 /// offset is zero and the view size equals the parent size, so this is
 /// a no-op for that (common) case.
+///
+/// That surface is not always the window. An ancestor `ImageFiltered`
+/// renders this lens into its own texture, and the fragments then arrive
+/// measured from THAT texture's corner — Android's stretch overscroll
+/// wraps every scrollable in one for the length of a pull. Both the
+/// origin and the sampling window follow it; see `_subpassOrigin`.
 class ImpellerLiquidGlassLens extends StatefulWidget {
   final LiquidGlass config;
   final Size parentSize;
@@ -126,6 +132,20 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
   /// instead of drawing the untransformed rect and getting clipped.
   double _xformA = 1, _xformB = 0, _xformC = 0, _xformD = 1;
 
+  /// The corner the shader's fragments are measured from, in window
+  /// logical px, and the size of the surface they cover. Zero and null in
+  /// the ordinary case, where that surface IS the window.
+  ///
+  /// An ancestor `ImageFiltered` renders this lens into its own texture —
+  /// Android's stretch overscroll does, for exactly as long as the pull
+  /// lasts — and `FlutterFragCoord()` then starts at that texture's corner
+  /// instead. Sampled after the frame, because the layer that gives it away
+  /// only exists once compositing is settled; it therefore lands one frame
+  /// after the subpass appears, on the same beat this path already runs for
+  /// every ancestor move.
+  Offset _subpassOrigin = Offset.zero;
+  Size? _subpassSize;
+
   /// Whether an ancestor carries scale/rotation. Translation-only lenses
   /// keep the exact legacy screen-space uniforms, bit-identical.
   bool get _hasLinearXform =>
@@ -166,6 +186,17 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     // Column-major storage: [0]=a, [4]=b, [1]=c, [5]=d, [12..13]=t.
     final s = box.getTransformTo(null).storage;
     final next = Offset(s[12], s[13]);
+    // The filtered subpass this lens renders into, if any. Read here rather
+    // than in build: the walk looks at composited layers, which are only
+    // settled once the frame has been painted.
+    final RenderObject? subpass = liquidGlassFilterSubpassAncestor(box);
+    final Offset subOrigin = subpass == null
+        ? Offset.zero
+        : MatrixUtils.transformPoint(subpass.getTransformTo(null), Offset.zero);
+    final Size? subSize = subpass is RenderBox ? subpass.size : null;
+    final bool subpassChanged =
+        (subOrigin - _subpassOrigin).distanceSquared > 0.01 ||
+            subSize != _subpassSize;
     bool differs(double a, double b, double c, double d, Offset o) =>
         (next - o).distanceSquared > 0.01 ||
         (s[0] - a).abs() > 1e-4 ||
@@ -180,13 +211,15 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     _lastC = s[1];
     _lastD = s[5];
     _lastOffset = next;
-    if (staleBuild || moving) {
+    if (staleBuild || moving || subpassChanged) {
       setState(() {
         _layerGlobalOffset = next;
         _xformA = s[0];
         _xformB = s[4];
         _xformC = s[1];
         _xformD = s[5];
+        _subpassOrigin = subOrigin;
+        _subpassSize = subSize;
       });
     }
   }
@@ -216,16 +249,16 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     final cfg = widget.config;
     final shape = cfg.effectiveShape;
 
-    final double configuredDistortionWidth =
-        cfg.effectiveRefraction.effectiveDistortionWidth;
-    final double effectiveDistortionWidth =
-        configuredDistortionWidth - animValue * configuredDistortionWidth;
+    final double configuredRefractionWidth =
+        cfg.effectiveRefraction.refractionWidth;
+    final double effectiveRefractionWidth =
+        configuredRefractionWidth - animValue * configuredRefractionWidth;
     final double effectiveMagnification =
         animValue + (cfg.effectiveRefraction.magnification * (1 - animValue));
     final double effectiveSaturation =
         animValue + (cfg.effectiveAppearance.saturation * (1 - animValue));
-    final double effectiveChromaticAberration =
-        cfg.effectiveRefraction.chromaticAberration * (1 - animValue);
+    final double effectiveDispersion =
+        cfg.effectiveRefraction.dispersion * (1 - animValue);
     final double effectiveBorderAlpha = 1 - animValue;
 
     // The main shader always draws the border itself. On the Impeller
@@ -246,23 +279,12 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
       lensWidth: cfg.geometry.width,
       lensHeight: cfg.geometry.height,
       magnification: effectiveMagnification,
-      distortion: cfg.effectiveRefraction.effectiveDistortion,
-      distortionWidth: effectiveDistortionWidth,
-      enableInnerRadiusTransparent:
-          cfg.effectiveAppearance.enableInnerRadiusTransparent,
-      diagonalFlip: cfg.effectiveRefraction.diagonalFlip,
-      // Full border-band width in logical px: doubled (the outer half is
-      // clipped by the lens shape), plus the optical-mode extra. Passing
-      // it here — rather than adding a constant inside the shader — lets
-      // `packLiquidGlassUniforms` apply `scale` (dpr) so the rim has the
-      // same logical width on Impeller as it does on Skia.
-      borderWidth: shape.borderWidth * 2.0 +
-          (shape.isOpticalBorder && shape.borderWidth > 0 ? 2.0 : 0.0),
+      refractionIndex: cfg.effectiveRefraction.refractionIndex,
+      refractionWidth: effectiveRefractionWidth,
+      drawBorder: true,
       borderAlpha: effectiveBorderAlpha,
-      chromaticAberration: effectiveChromaticAberration,
+      dispersion: effectiveDispersion,
       saturation: effectiveSaturation,
-      refractionMode: cfg.effectiveRefraction.refractionMode,
-      refractionType: cfg.effectiveRefraction.refractionType,
       includeLensColor: true,
       lensColor: cfg.effectiveAppearance.color,
       // Impeller's live backdrop alpha is not a transparency signal
@@ -274,7 +296,8 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
       xformB: linearXform ? _xformB : 0,
       xformC: linearXform ? _xformC : 0,
       xformD: linearXform ? _xformD : 1,
-      xformOffset: linearXform ? _layerGlobalOffset : Offset.zero,
+      xformOffset:
+          linearXform ? _layerGlobalOffset - _subpassOrigin : Offset.zero,
     );
   }
 
@@ -309,8 +332,7 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     // `config` already carries the deformed size; shifting the origin here
     // keeps the glass, its blur and its content on the same deformed rect.
     lensPosition += widget.flexDeform.originShift;
-    final useBlur = config.effectiveAppearance.blur.sigmaX > 0 ||
-        config.effectiveAppearance.blur.sigmaY > 0;
+    final useBlur = config.effectiveAppearance.blur > 0;
     // The shader stretches the OUTLINE, so the clip has to stretch with it or
     // the blur beneath leaks past the glass edge at the corners.
     final Offset clipScale =
@@ -324,9 +346,13 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     // layout below still uses the parent-relative `lensPosition`; only
     // the shader uniforms are shifted into screen space.
     final viewSize = MediaQuery.sizeOf(context);
-    final Size resolution = (viewSize.width > 0 && viewSize.height > 0)
+    final Size window = (viewSize.width > 0 && viewSize.height > 0)
         ? viewSize
         : widget.parentSize;
+    // The surface the pass renders into is also the one it SAMPLES, so the
+    // sampling window is that surface's size. Inside a subpass the window's
+    // is too big, and dividing by it squeezes the whole page into the glass.
+    final Size resolution = _subpassSize ?? window;
     // Fresh matrix for THIS frame; the post-frame sync only schedules the
     // rebuilds that get us here while the transform keeps moving.
     _sampleTransformInBuild();
@@ -334,8 +360,9 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     // whole placement — translation included — rides the xform map, so
     // the shader's geometry lands exactly where the widget clip does.
     final bool linearXform = _hasLinearXform;
-    final Offset screenLensPosition =
-        linearXform ? lensPosition : lensPosition + _layerGlobalOffset;
+    final Offset screenLensPosition = linearXform
+        ? lensPosition
+        : lensPosition + _layerGlobalOffset - _subpassOrigin;
 
     _setMainShaderUniformsForBackdrop(
       shader: shader,
@@ -357,10 +384,35 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
     return _LensXformProbe(
       onMoved: _onLayerMoved,
       child: Stack(
-      children: [
-        // Blur the backdrop under the lens first, clipped to the lens
-        // shape. This is the input the shader will refract.
-        if (useBlur && liquidGlassUsesRoundedClip(config.effectiveShape))
+        children: [
+          // Blur the backdrop under the lens first, clipped to the lens
+          // shape. This is the input the shader will refract.
+          if (useBlur && liquidGlassUsesRoundedClip(config.effectiveShape))
+            Positioned(
+              left: lensPosition.dx,
+              top: lensPosition.dy,
+              width: config.geometry.width,
+              height: config.geometry.height,
+              child: IgnorePointer(
+                ignoring: true,
+                child: liquidGlassClip(
+                  shape: config.effectiveShape,
+                  shapeScale: clipScale,
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(
+                      sigmaX: config.effectiveAppearance.blur,
+                      sigmaY: config.effectiveAppearance.blur,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+
+          // Live-backdrop-sampling shader pass over the whole parent
+          // rect. With blur on, the backdrop it reads is the blurred
+          // patch above. The shapeMask zeroes everything outside the
+          // lens, so output is transparent there.
           Positioned(
             left: lensPosition.dx,
             top: lensPosition.dy,
@@ -372,69 +424,43 @@ class _ImpellerLiquidGlassLensState extends State<ImpellerLiquidGlassLens> {
                 shape: config.effectiveShape,
                 shapeScale: clipScale,
                 child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: config.effectiveAppearance.blur.sigmaX,
-                    sigmaY: config.effectiveAppearance.blur.sigmaY,
-                  ),
+                  filter: ui.ImageFilter.shader(shader),
                   child: const SizedBox.expand(),
                 ),
               ),
             ),
           ),
 
-        // Live-backdrop-sampling shader pass over the whole parent
-        // rect. With blur on, the backdrop it reads is the blurred
-        // patch above. The shapeMask zeroes everything outside the
-        // lens, so output is transparent there.
-        Positioned(
-          left: lensPosition.dx,
-          top: lensPosition.dy,
-          width: config.geometry.width,
-          height: config.geometry.height,
-          child: IgnorePointer(
-            ignoring: true,
-            child: liquidGlassClip(
-              shape: config.effectiveShape,
-              shapeScale: clipScale,
-              child: BackdropFilter(
-                filter: ui.ImageFilter.shader(shader),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-        ),
-
-        // Draggable lens hit target + child content.
-        Positioned(
-          left: lensPosition.dx,
-          top: lensPosition.dy,
-          width: config.geometry.width - config.effectiveShape.borderWidth / 2,
-          height:
-              config.geometry.height - config.effectiveShape.borderWidth / 2,
-          child: _wrapFlex(
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanUpdate: config.behavior.draggable
-                  ? (details) {
-                      widget.touch.value += details.delta;
-                    }
-                  : null,
-              child: liquidGlassClip(
-                shape: config.effectiveShape,
-                shapeScale: clipScale,
-                // Clip at the deformed bounds, scale the content inside:
-                // the child stretches as pixels (never re-flows) and still
-                // cannot spill past the glass edge.
-                child: liquidGlassFlexChild(
-                  deform: widget.flexDeform,
-                  restSize: widget.flexRestSize,
-                  child: config.child ?? Container(color: Colors.transparent),
+          // Draggable lens hit target + child content.
+          Positioned(
+            left: lensPosition.dx,
+            top: lensPosition.dy,
+            width: config.geometry.width,
+            height: config.geometry.height,
+            child: _wrapFlex(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: config.behavior.draggable
+                    ? (details) {
+                        widget.touch.value += details.delta;
+                      }
+                    : null,
+                child: liquidGlassClip(
+                  shape: config.effectiveShape,
+                  shapeScale: clipScale,
+                  // Clip at the deformed bounds, scale the content inside:
+                  // the child stretches as pixels (never re-flows) and still
+                  // cannot spill past the glass edge.
+                  child: liquidGlassFlexChild(
+                    deform: widget.flexDeform,
+                    restSize: widget.flexRestSize,
+                    child: config.child ?? Container(color: Colors.transparent),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }

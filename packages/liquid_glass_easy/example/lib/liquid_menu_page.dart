@@ -68,20 +68,10 @@ class _LiquidMenuPageState extends State<LiquidMenuPage>
   static const _groupStyle = LiquidGlassStyle(
     shape: LiquidGlassShape.roundedRectangle(
       cornerRadius: 40,
-      borderWidth: 1.5,
     ),
-    appearance: LiquidGlassAppearance(
-      color: Color(0x1FFFFFFF),
-      saturation: 1.06,
-      blur: LiquidGlassBlur(sigmaX: 5, sigmaY: 5),
-    ),
-    refraction: LiquidGlassRefraction(
-      refractionType: OpticalRefraction(
-        refraction: 1.5,
-        refractionWidth: 22,
-        depth: 0.4,
-      ),
-    ),
+    color: Color(0x1FFFFFFF),
+    saturation: 1.06,
+    blur: 5,
   );
 
   static const double _mainSize = 72;

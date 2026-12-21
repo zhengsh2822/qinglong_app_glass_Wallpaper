@@ -1,10 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../lens/liquid_glass_lens.dart';
-import '../liquid_glass_config.dart';
+import '../utils/liquid_glass_adaptivity.dart';
+import 'liquid_glass_adaptive_area.dart';
 import '../liquid_glass_style.dart';
-import '../utils/liquid_glass_blur.dart';
-import '../utils/liquid_glass_border_mode.dart';
+import '../utils/liquid_glass_light.dart';
 import '../utils/liquid_glass_shape.dart';
 import 'liquid_glass_shadow.dart';
 
@@ -39,7 +39,7 @@ class LiquidGlassFab extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.style,
     this.visibility = true,
-    this.foregroundColor = Colors.white,
+    this.foregroundColor,
     this.iconSize = 24.0,
     this.heroTag,
     this.tooltip,
@@ -47,7 +47,8 @@ class LiquidGlassFab extends StatelessWidget {
         height = null,
         width = null,
         isExtended = false,
-        assert(icon != null || child != null, 'Either icon or child must be provided.');
+        assert(icon != null || child != null,
+            'Either icon or child must be provided.');
 
   /// Extended FAB constructor with label and optional icon.
   const LiquidGlassFab.extended({
@@ -60,7 +61,7 @@ class LiquidGlassFab extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
     this.style,
     this.visibility = true,
-    this.foregroundColor = Colors.white,
+    this.foregroundColor,
     this.iconSize = 20.0,
     this.heroTag,
     this.tooltip,
@@ -98,8 +99,17 @@ class LiquidGlassFab extends StatelessWidget {
   /// Whether the FAB is shown; toggling animates glass in/out.
   final bool visibility;
 
-  /// Foreground color for icon/text.
-  final Color foregroundColor;
+  /// Color of the label text and icon.
+  ///
+  /// **Adaptivity outranks this.** On an adaptive surface the color comes
+  /// from the verdict, whatever is named here — a pinned foreground would
+  /// otherwise defeat the one thing adaptivity exists to guarantee, which
+  /// is that content stays legible over whatever passes beneath it. To
+  /// keep a fixed color on an adaptive surface, opt that surface out with
+  /// `adaptivity: LiquidGlassAdaptivity.none`.
+  ///
+  /// `null` (the default) is white on a non-adaptive surface.
+  final Color? foregroundColor;
 
   /// Icon size.
   final double iconSize;
@@ -113,24 +123,17 @@ class LiquidGlassFab extends StatelessWidget {
   /// Whether this is an extended FAB layout.
   final bool isExtended;
 
-  static const LiquidGlassAppearance _defaultAppearance = LiquidGlassAppearance(
-    color: Color(0x1CFFFFFF), // white, alpha 28
-    blur: LiquidGlassBlur(sigmaX: 4, sigmaY: 4),
-    // The contact shadow rides the appearance, like every lens's; hand
-    // over an appearance carrying none to drop it.
-    shadow: LiquidGlassShadow(blur: 9, opacity: 0.25),
-  );
-
-  static const LiquidGlassRefraction _defaultRefraction = LiquidGlassRefraction(
-    distortion: 0.08,
-    distortionWidth: 28,
-    chromaticAberration: 0.002,
-  );
-
   /// The tuned default look for liquid glass FAB.
   static const LiquidGlassStyle defaultStyle = LiquidGlassStyle(
-    appearance: _defaultAppearance,
-    refraction: _defaultRefraction,
+    specular: LiquidGlassLight.specular(),
+    // white, alpha 28
+    color: Color(0x1CFFFFFF),
+    blur: 2,
+    // The contact shadow rides the style, like every lens's; hand over a
+    // style carrying none to drop it.
+    shadow: LiquidGlassShadow(blur: 9, opacity: 0.25),
+    refractionIndex: 1.1,
+    refractionWidth: 12,
   );
 
   @override
@@ -143,41 +146,42 @@ class LiquidGlassFab extends StatelessWidget {
     final LiquidGlassShape effectiveShape = resolved.shape ??
         LiquidGlassShape.roundedRectangle(
           cornerRadius: effectiveHeight / 2,
-          borderWidth: 1.2,
-          lightIntensity: 1.2,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.3,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.4,
-          ),
         );
 
-    Widget content;
-    if (child != null) {
-      content = child!;
-    } else if (isExtended) {
-      content = Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, color: foregroundColor, size: iconSize),
-            const SizedBox(width: 8),
-          ],
-          DefaultTextStyle.merge(
-            style: TextStyle(
-              color: foregroundColor,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              decoration: TextDecoration.none,
+    // Adaptivity from this FAB's own style or an enclosing area
+    // (`.none` opting out) — the same chain the app bar uses.
+    final LiquidGlassAdaptivity? adapt = resolved.adaptivity ??
+        LiquidGlassAdaptiveArea.maybeOf(context)?.adaptivity;
+    final bool adaptive = adapt != null && !adapt.isNone;
+
+    Widget buildContent(Color? foregroundColor) {
+      Widget content;
+      if (child != null) {
+        content = child!;
+      } else if (isExtended) {
+        content = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, color: foregroundColor, size: iconSize),
+              const SizedBox(width: 8),
+            ],
+            DefaultTextStyle.merge(
+              style: TextStyle(
+                color: foregroundColor,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.none,
+              ),
+              child: label!,
             ),
-            child: label!,
-          ),
-        ],
-      );
-    } else {
-      content = Icon(icon, color: foregroundColor, size: iconSize);
+          ],
+        );
+      } else {
+        content = Icon(icon, color: foregroundColor, size: iconSize);
+      }
+      return content;
     }
 
     Widget result = SizedBox(
@@ -186,30 +190,51 @@ class LiquidGlassFab extends StatelessWidget {
       child: LiquidGlassLens(
         style: LiquidGlassStyle(
           shape: effectiveShape,
-          appearance: resolved.appearance,
-          refraction: resolved.refraction,
+          specular: resolved.specular,
+          glow: resolved.glow,
+          saturation: resolved.saturation,
+          blur: resolved.blur,
+          color: resolved.color,
+          shadow: resolved.shadow,
+          refractionIndex: resolved.refractionIndex,
+          refractionWidth: resolved.refractionWidth,
+          magnification: resolved.magnification,
+          dispersion: resolved.dispersion,
+          // Was dropped: a FAB styled with its own adaptivity never
+          // reached the lens, so only an enclosing area could flip it.
+          adaptivity: resolved.adaptivity,
+          liteGlass: resolved.liteGlass,
         ),
         visibility: visibility,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(
-            liquidGlassClipCornerRadius(effectiveShape),
-          ),
-          child: InkWell(
+        // Below the lens, so `IconTheme.of` sees the adaptive content
+        // color it installs. Read here rather than inherited because
+        // `Material` overwrites the ambient DefaultTextStyle, and an
+        // inherited label color would come back as the app theme's.
+        child: Builder(builder: (context) {
+          final Color? foreground = adaptive
+              ? IconTheme.of(context).color
+              : (foregroundColor ?? Colors.white);
+          return Material(
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(
               liquidGlassClipCornerRadius(effectiveShape),
             ),
-            onTap: onPressed,
-            child: Padding(
-              padding: padding,
-              child: Center(
-                widthFactor: effectiveWidth == null ? 1.0 : null,
-                heightFactor: 1.0,
-                child: content,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(
+                liquidGlassClipCornerRadius(effectiveShape),
+              ),
+              onTap: onPressed,
+              child: Padding(
+                padding: padding,
+                child: Center(
+                  widthFactor: effectiveWidth == null ? 1.0 : null,
+                  heightFactor: 1.0,
+                  child: buildContent(foreground),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
 

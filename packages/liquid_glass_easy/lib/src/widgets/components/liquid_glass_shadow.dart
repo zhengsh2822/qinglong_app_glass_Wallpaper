@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 /// The contact shadow of a glass pill: a soft dark band
 /// that hugs the rim and pools underneath, so the glass reads as sitting
@@ -45,6 +46,16 @@ import 'package:material_ui/material_ui.dart';
 /// It composites with [BlendMode.multiply], so it darkens whatever is
 /// under it — the glass on the inside, the page on the outside — instead
 /// of laying flat grey over both.
+///
+/// ## Keeping it out of the glass
+///
+/// [insideGlass] decides whether the part of the ring that falls under
+/// the outline is drawn at all. `true` (the default) is the contact look
+/// above: the upper arc darkens the inside of the rim. `false` clips the
+/// ring to the **outside** of the outline and paints it *over* the glass
+/// instead of behind it — visually the same drop beneath, but a lens's
+/// backdrop sample never contains it, so a refracting rim cannot pull it
+/// into the interior as a dark inner band.
 ///
 /// ## Under a deformed lens
 ///
@@ -93,6 +104,17 @@ class LiquidGlassShadow extends StatelessWidget {
   /// widget tree's shape.
   final bool visible;
 
+  /// Whether the shadow is drawn under the glass outline.
+  ///
+  /// `true` (the default) paints the whole ring behind the glass, so its
+  /// upper arc darkens the inside of the rim as contact. `false` keeps
+  /// only what falls **outside** the outline and paints it over the glass,
+  /// so the lens's backdrop sample never carries the shadow and the
+  /// refraction band has nothing dark to pull inward. The outline is a
+  /// rounded rectangle at the lens's corner radius, so a continuous corner
+  /// is matched to within its own curvature difference.
+  final bool insideGlass;
+
   /// The glass this shadow belongs to. Sized by the parent; the shadow
   /// takes whatever box the child gets.
   final Widget? child;
@@ -107,6 +129,7 @@ class LiquidGlassShadow extends StatelessWidget {
     this.scale = const Offset(1, 1),
     this.inset = 0,
     this.visible = true,
+    this.insideGlass = true,
     this.child,
   });
 
@@ -114,19 +137,26 @@ class LiquidGlassShadow extends StatelessWidget {
   Widget build(BuildContext context) {
     final Widget content = child ?? const SizedBox.expand();
     if (!visible || opacity <= 0) return content;
+    final _RingShadowPainter painter = _RingShadowPainter(
+      blur: blur,
+      opacity: opacity,
+      color: color,
+      offset: offset ?? Offset(0, blur + 2),
+      cornerRadius: cornerRadius,
+      scale: scale,
+      inset: inset,
+      exteriorOnly: !insideGlass,
+    );
     return CustomPaint(
       // Background, so it paints BEFORE the child: the glass sits over
       // its own shadow, and a solid rest pill covering the glass covers
       // the shadow with it.
-      painter: _RingShadowPainter(
-        blur: blur,
-        opacity: opacity,
-        color: color,
-        offset: offset ?? Offset(0, blur + 2),
-        cornerRadius: cornerRadius,
-        scale: scale,
-        inset: inset,
-      ),
+      painter: insideGlass ? painter : null,
+      // Exterior-only: painted AFTER the child, so a backdrop-sampling
+      // lens has already read its backdrop before the shadow exists. It
+      // is clipped to the outside of the outline, so it never covers the
+      // glass it is painted over.
+      foregroundPainter: insideGlass ? null : painter,
       child: content,
     );
   }
@@ -140,6 +170,7 @@ class _RingShadowPainter extends CustomPainter {
   final double? cornerRadius;
   final Offset scale;
   final double inset;
+  final bool exteriorOnly;
 
   const _RingShadowPainter({
     required this.blur,
@@ -149,7 +180,19 @@ class _RingShadowPainter extends CustomPainter {
     required this.cornerRadius,
     required this.scale,
     required this.inset,
+    required this.exteriorOnly,
   });
+
+  /// Desktops draw the ring from two blurred rounded rects instead of one
+  /// blurred path. A blurred path is rasterised on the pixel grid, so a
+  /// moving ring steps a whole pixel at a time: invisible at a phone's pixel
+  /// ratio, a visible jerk at a desktop's 1. A lone rounded rect is blurred
+  /// at its exact sub-pixel position, so the ring slides.
+  static bool get _fromRRects =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -182,19 +225,42 @@ class _RingShadowPainter extends CustomPainter {
     // blur cannot invert the inner rect.
     final double band = math.min(blur / 2, box.height / 2 - 0.5);
     final RRect outer = RRect.fromRectAndRadius(
-      Rect.fromLTRB(
-          box.left - 1, box.top - blur / 2, box.right + 1, box.bottom + blur / 2),
+      Rect.fromLTRB(box.left - 1, box.top - blur / 2, box.right + 1,
+          box.bottom + blur / 2),
       radius,
     );
     final RRect inner = RRect.fromRectAndRadius(
       Rect.fromLTRB(box.left, box.top + band, box.right, box.bottom - band),
       radius,
     );
+    Path? cut;
+    if (exteriorOnly) {
+      // The glass outline itself — the FULL box, not the inset casting
+      // pill — with the same clamped, stretched corner. Everything the
+      // blurred ring lands under it is cut away.
+      final Rect full = Offset.zero & size;
+      final double fullR = math.min(
+          cornerRadius ?? math.min(full.width / sx, full.height / sy) / 2,
+          math.min(full.width / sx, full.height / sy) / 2);
+      final RRect outline = RRect.fromRectAndRadius(
+          full, Radius.elliptical(fullR * sx, fullR * sy));
+      final double reach = blur * 3 + offset.distance + 2;
+      cut = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(full.inflate(reach))
+        ..addRRect(outline);
+      canvas.clipPath(cut);
+    }
+
+    if (_fromRRects) {
+      _paintFromRRects(canvas, outer.shift(offset), inner.shift(offset), cut);
+      return;
+    }
+
     final Path ring = Path()
       ..fillType = PathFillType.evenOdd
       ..addRRect(outer)
       ..addRRect(inner);
-
     canvas.drawPath(
       ring.shift(offset),
       Paint()
@@ -202,6 +268,46 @@ class _RingShadowPainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, blur)
         ..blendMode = BlendMode.multiply,
     );
+  }
+
+  /// The ring as the blurred [outer] capsule minus the blurred [inner] one
+  /// (the inner sits wholly inside the outer, and a blur is linear). The two
+  /// land in the red and green channels of an opaque layer, and the layer's
+  /// colour filter turns red minus green into the shadow's alpha: the same
+  /// coverage the even-odd path gives.
+  void _paintFromRRects(Canvas canvas, RRect outer, RRect inner, Path? cut) {
+    final Rect layer = outer.outerRect.inflate(blur * 3 + 1);
+    canvas.saveLayer(
+      layer,
+      Paint()
+        ..blendMode = BlendMode.multiply
+        ..colorFilter = ColorFilter.matrix(<double>[
+          0, 0, 0, 0, color.r * 255, //
+          0, 0, 0, 0, color.g * 255, //
+          0, 0, 0, 0, color.b * 255, //
+          opacity, -opacity, 0, 0, 0,
+        ]),
+    );
+    // Clipped again inside the layer: Impeller does not carry the clip
+    // above into the layer's own draws.
+    if (cut != null) canvas.clipPath(cut);
+    canvas.drawRect(layer, Paint()..color = const Color(0xFF000000));
+    final MaskFilter soft = MaskFilter.blur(BlurStyle.normal, blur);
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..color = const Color(0xFFFF0000)
+        ..maskFilter = soft
+        ..blendMode = BlendMode.plus,
+    );
+    canvas.drawRRect(
+      inner,
+      Paint()
+        ..color = const Color(0xFF00FF00)
+        ..maskFilter = soft
+        ..blendMode = BlendMode.plus,
+    );
+    canvas.restore();
   }
 
   @override
@@ -212,5 +318,6 @@ class _RingShadowPainter extends CustomPainter {
       offset != old.offset ||
       cornerRadius != old.cornerRadius ||
       scale != old.scale ||
-      inset != old.inset;
+      inset != old.inset ||
+      exteriorOnly != old.exteriorOnly;
 }

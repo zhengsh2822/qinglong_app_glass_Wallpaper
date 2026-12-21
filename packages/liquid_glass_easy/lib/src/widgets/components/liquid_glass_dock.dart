@@ -1,10 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../lens/liquid_glass_lens.dart';
 import '../liquid_glass_config.dart';
 import '../liquid_glass_style.dart';
-import '../utils/liquid_glass_blur.dart';
-import '../utils/liquid_glass_border_mode.dart';
+import '../utils/liquid_glass_light.dart';
 import '../utils/liquid_glass_glyph.dart';
 import '../utils/liquid_glass_shape.dart';
 import 'liquid_glass_app_icon.dart';
@@ -32,8 +31,7 @@ class LiquidGlassDockApp {
 }
 
 /// A horizontal dock of app icons inside a single liquid-glass blob with
-/// a soft optical rim — the home-screen dock pattern popularised by iOS
-/// / iPadOS.
+/// a soft optical rim — the familiar home-screen dock pattern.
 ///
 /// Drop it anywhere in your layout. The dock sizes itself to its [apps].
 /// Styling uses the [LiquidGlassLens] vocabulary — [shape], [appearance],
@@ -87,29 +85,20 @@ class LiquidGlassDock extends StatelessWidget {
   /// Whether the dock is shown; toggling animates the glass in/out.
   final bool visibility;
 
-  static const LiquidGlassShape _defaultShape = LiquidGlassShape.roundedRectangle(
+  static const LiquidGlassShape _defaultShape = LiquidGlassLitShape(
+    cornerStyle: LiquidGlassCornerStyle.roundedRectangle,
     cornerRadius: 30,
-    borderWidth: 1.2,
-    lightIntensity: 1.2,
-    lightDirection: 70,
-    borderType: OpticalBorder(
-      borderSaturation: 1.3,
-      ambientIntensity: 1.0,
-      borderSolidity: 0.4,
-    ),
+    specular: LiquidGlassLight.specular(),
   );
 
-  static const LiquidGlassAppearance _defaultAppearance =
-      LiquidGlassAppearance(
+  static const LiquidGlassAppearance _defaultAppearance = LiquidGlassAppearance(
     color: Color(0x1CFFFFFF), // white, alpha 28
-    blur: LiquidGlassBlur(sigmaX: 3, sigmaY: 3),
+    blur: 0,
   );
 
-  static const LiquidGlassRefraction _defaultRefraction =
-      LiquidGlassRefraction(
-    distortion: 0.08,
-    distortionWidth: 36,
-    chromaticAberration: 0.002,
+  static const LiquidGlassRefraction _defaultRefraction = LiquidGlassRefraction(
+    refractionIndex: 1.1,
+    refractionWidth: 12,
   );
 
   @override
@@ -123,7 +112,7 @@ class LiquidGlassDock extends StatelessWidget {
       width: width,
       height: height,
       child: LiquidGlassLens(
-        style: LiquidGlassStyle(
+        style: LiquidGlassStyle.groups(
           shape: shape ?? _defaultShape,
           appearance: appearance,
           refraction: refraction,

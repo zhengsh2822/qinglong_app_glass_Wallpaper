@@ -1,15 +1,17 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../../../controllers/liquid_glass_view_controller.dart';
-import '../../liquid_glass_config.dart';
 import '../../liquid_glass_style.dart';
+import '../../lens/liquid_glass_batch.dart';
+import '../../lens/liquid_glass_shape_cache.dart'
+    show LiquidGlassShapeCacheExclude;
+import '../../liquid_glass_configuration.dart' show LiquidGlassOverrideExclude;
 import '../../liquid_glass_view.dart';
-import '../../utils/liquid_glass_blur.dart';
-import '../../utils/liquid_glass_border_mode.dart';
+import '../../utils/liquid_glass_light.dart';
 import '../../utils/liquid_glass_eager_pan.dart';
 import '../../utils/liquid_glass_spring.dart' show liquidGlassSpringStep;
 import '../../utils/liquid_glass_lens_motion.dart';
@@ -136,19 +138,18 @@ class LiquidGlassSlider extends StatefulWidget {
   /// Glass look of the expanded thumb, its contact shadow included;
   /// `null` keeps [defaultStyle]. To change one facet and keep the rest,
   /// compose from it:
-  /// `LiquidGlassSlider.defaultStyle.copyWith(refraction: …)`.
+  /// `LiquidGlassSlider.defaultStyle.copyWith(refractionIndex: …)`.
   ///
-  /// The shadow lives in `appearance.shadow` — retune it with
-  /// `defaultStyle.copyWith(appearance: defaultStyle.appearance.copyWith(
-  /// shadow: …))`, or drop it by handing over an appearance that carries
-  /// none.
+  /// The shadow lives in the style's `shadow` — retune it with
+  /// `defaultStyle.copyWith(shadow: …)`, or drop it by building a style
+  /// that names none.
   final LiquidGlassStyle? style;
 
   /// The tuned default thumb glass: a clear capsule — refraction and a
   /// soft rim, no tint — so the glass shows what is behind it rather
   /// than washing over it.
   ///
-  /// The blur is deliberately near-zero: at thumb size a real blur turns
+  /// The blur is deliberately off: at thumb size a real blur turns
   /// the magnified content to mush, and the refraction reads sharper
   /// over a photo without it.
   ///
@@ -163,24 +164,14 @@ class LiquidGlassSlider extends StatefulWidget {
     // and squashes — it clamps to half the height.
     shape: LiquidGlassShape.continuousRoundedRectangle(
       cornerRadius: 100,
-      borderWidth: 0.4,
-      lightIntensity: 1,
-      lightDirection: 39,
-      // The rim's glint sits between gray and white rather than at pure
-      // white, which reads softer on pale backgrounds.
-      lightColor: Color(0xB2C8C8C8),
-      borderType: OpticalBorder(borderSolidity: 0.5),
     ),
-    appearance: LiquidGlassAppearance(
-      color: Colors.transparent,
-      blur: LiquidGlassBlur(sigmaX: 0.5, sigmaY: 0.5),
-      shadow: LiquidGlassShadow(inset: 3),
-    ),
-    refraction: LiquidGlassRefraction(
-      distortion: 0.07,
-      distortionWidth: 18,
-      chromaticAberration: 0.002,
-    ),
+    specular: LiquidGlassLight.specular(),
+    color: Colors.transparent,
+    blur: 0,
+    shadow: LiquidGlassShadow(inset: 3),
+    refractionIndex: 1.03,
+    refractionWidth: 8,
+    dispersion: 0,
   );
 
   /// Capture resolution for the inner view.
@@ -195,7 +186,7 @@ class LiquidGlassSlider extends StatefulWidget {
     this.minimumValue = 0,
     this.maximumValue = 1,
     this.isContinuous = true,
-    this.activeColor = const Color(0xFF0A84FF),
+    this.activeColor = const Color(0xFF0088FF),
     this.inactiveColor = const Color(0x14000000),
     this.thumbColor = Colors.white,
     this.width,
@@ -624,6 +615,8 @@ class _LiquidGlassSliderState extends State<LiquidGlassSlider>
             child: LiquidGlassView.withPositionedLenses(
               controller: _viewController,
               honorBackdropAlpha: true,
+              // One lens: a batch would only force the padded rect clip on it.
+              batch: false,
               pixelRatio: widget.pixelRatio,
               // The capture lives exactly as long as the glass does: off
               // at rest, started on touch, stopped once the pill is
@@ -689,25 +682,40 @@ class _LiquidGlassSliderState extends State<LiquidGlassSlider>
               // component's. The white rest pill rides as its fading
               // cover; nothing in it takes pointers — the whole control is
               // one gesture surface.
-              child: LiquidGlassMotionPill(
-                center: Offset(_thumbCX, centerY),
-                active: _thumbActive,
-                restSize: Size(_contractedW, _contractedH),
-                activeSize: Size(_expandedW, _expandedH),
-                // The contact shadow rides in the style's appearance; the
-                // pill lifts it out and wraps the glass in it.
-                style: widget.style ?? LiquidGlassSlider.defaultStyle,
-                motion: widget.motion,
-                // The contraction outlives the release, so the pill —
-                // not the gesture — says when the glass is covered and
-                // the capture can stop.
-                onGlassVisibilityChanged: (visible) => visible
-                    ? _viewController.startRealtimeCapture()
-                    : _viewController.stopRealtimeCapture(),
-                // A flat fill: the pill clips the cover to the same
-                // outline the glass wears, so a radius of its own here
-                // would only cut back inside it at the caps.
-                cover: ColoredBox(color: widget.thumbColor),
+              //
+              // Its own read, never a batch's: the thumb sits on the track
+              // to refract it, and a batch's shared copy is taken before
+              // this control's track has painted — a batched thumb would
+              // read the page and lose the track under it.
+              //
+              // Out of the shape cache too: the thumb changes shape on
+              // every touch, so a bake taken on settle never pays off. It
+              // keeps its own blur and dispersion under the overrides.
+              child: LiquidGlassBatch.exclude(
+                child: LiquidGlassShapeCacheExclude(
+                  child: LiquidGlassOverrideExclude(
+                    child: LiquidGlassMotionPill(
+                      center: Offset(_thumbCX, centerY),
+                      active: _thumbActive,
+                      restSize: Size(_contractedW, _contractedH),
+                      activeSize: Size(_expandedW, _expandedH),
+                      // The contact shadow rides in the style's appearance; the
+                      // pill lifts it out and wraps the glass in it.
+                      style: widget.style ?? LiquidGlassSlider.defaultStyle,
+                      motion: widget.motion,
+                      // The contraction outlives the release, so the pill —
+                      // not the gesture — says when the glass is covered and
+                      // the capture can stop.
+                      onGlassVisibilityChanged: (visible) => visible
+                          ? _viewController.startRealtimeCapture()
+                          : _viewController.stopRealtimeCapture(),
+                      // A flat fill: the pill clips the cover to the same
+                      // outline the glass wears, so a radius of its own here
+                      // would only cut back inside it at the caps.
+                      cover: ColoredBox(color: widget.thumbColor),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

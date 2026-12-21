@@ -481,8 +481,8 @@ class HomePageState extends ConsumerState<HomePage> {
     );
   }
 
-  /// 官方液态玻璃底部导航（withImpeller 双管道：实时采样页面背景，
-  /// morph pill 滑动 + 长按拖拽抓取 + 变形，移植自主题版已验证方案）
+  /// 官方液态玻璃底部导航（实时采样页面背景，morph pill 滑动 + 长按拖拽抓取
+  /// + 变形，移植自主题版已验证方案；5.2 起使用原生胶囊行为）
   Widget _buildLiquidGlassNav(BuildContext context, int homeIndex) {
     final theme = ref.watch(themeProvider);
     final double screenW = MediaQuery.of(context).size.width;
@@ -492,14 +492,16 @@ class HomePageState extends ConsumerState<HomePage> {
     final bool isCyber = theme.themeMode == modeCyber;
     final inactiveColor = isCyber ? Colors.white : Colors.black;
 
-    // 胶囊底边距：withImpeller 内部把 MediaQuery.padding.bottom 全额加到
+    // 胶囊底边距：导航栏内部把 MediaQuery.padding.bottom 全额加到
     // bottomMargin 上，这里用封顶后的 inset 包一层 MediaQuery，让悬浮胶囊
     // 距屏幕底 ≈ 22dp（与系统悬浮 dock 一致），不影响页面其它安全区避让
     final EdgeInsets mediaPadding = MediaQuery.of(context).padding;
 
-    final LiquidGlassTabBar bar = LiquidGlassTabBar.withImpeller(
+    final LiquidGlassTabBar bar = LiquidGlassTabBar(
       items: _navItems,
       selectedIndex: homeIndex,
+      // 5.2：点击已选中 tab 走 onReselected（不再回调 onChanged）
+      onReselected: _onNavTapRepeated,
       onChanged: (index) async {
         final currentIdx = ref.read<int>(
           SingleAccountPageState.ofHomeIndexProvider(context)(
@@ -533,21 +535,25 @@ class HomePageState extends ConsumerState<HomePage> {
       travelListenable: _navTravel,
       // 悬浮胶囊下边距 2（safe-area inset 由 withImpeller 内部自动加）
       margin: const EdgeInsets.only(bottom: 2),
+      // 5.2: LiquidGlassStyle 扁平化（Appearance/Refraction 移除）；形状只保留
+      // 轮廓，边框光由 specular/glow 承担（数值见 liquid_glass_shapes.dart）。
       style: LiquidGlassStyle(
         // 壁纸版仅赛博模式：固定深色半透明胶囊 + 光学边框
         shape: cyberShape(30),
-        appearance: const LiquidGlassAppearance(
-          // 底色不透明度 0x99(约60%)：40% 太透看不清文案、70% 偏实，取中间值
-          // 色值 = CyberColors.cardBg 的 60%；这里是 const，没法引用常量再改透明度
-          color: Color(0x99121212),
-          // 模糊值 1：降低底部导航毛玻璃模糊（对齐主题版 2026-11-23 调参）
-          blur: LiquidGlassBlur(sigmaX: 1, sigmaY: 1),
-          shadow: LiquidGlassShadow(blur: 9, opacity: 0.2),
-        ),
-        refraction: const LiquidGlassRefraction(
-          distortion: 0.06,
-          distortionWidth: 26,
-        ),
+        specular: cyberSpecular,
+        glow: cyberGlow,
+        // 底色不透明度 0x99(约60%)：40% 太透看不清文案、70% 偏实，取中间值
+        // 色值 = CyberColors.cardBg 的 60%
+        color: const Color(0x99121212),
+        // 旧 OpticalBorder.borderSaturation（赛博 1.2）
+        saturation: 1.2,
+        // 模糊值 1：降低底部导航毛玻璃模糊（对齐主题版 2026-11-23 调参）
+        blur: 1,
+        shadow: const LiquidGlassShadow(blur: 9, opacity: 0.2),
+        // 旧 LiquidGlassRefraction(distortion: 0.06, distortionWidth: 26)
+        // 4.x→5.x 迁移表：distortion 0.05–0.14 ≈ 1.02–1.025；0.06 → 1.021
+        refractionIndex: 1.021,
+        refractionWidth: 26,
       ),
       itemStyle: LiquidGlassTabItemStyle(
         selectedColor: activeColor,
@@ -560,23 +566,11 @@ class HomePageState extends ConsumerState<HomePage> {
         selectedFontWeight: FontWeight(ref.watch(textWeightProvider)),
         unselectedFontWeight: FontWeight(ref.watch(textWeightProvider)),
       ),
-      pillStyle: LiquidGlassTabPillStyle(
-        mode: LiquidGlassPillMode.both,
-        // travel 弹簧：统一弹簧规格，与弹窗卡片共用 SpringSheetSpec.open
-        // （全局唯一，ζ≈0.74 过冲≈3%；页面景深轨道跟随此弹簧，天然同步）
-        travelStiffness: SpringSheetSpec.open.stiffness,
-        travelDamping: SpringSheetSpec.open.damping,
-        rest: LiquidGlassStyle(
-          shape: cyberShape(28),
-          appearance: const LiquidGlassAppearance(
-            // 选中 pill 统一浅灰微光，深色胶囊上可见（不再深色隐没）
-            color: Color(0x2EAEAEB2),
-          ),
-        ),
-      ),
-      // 长按识别：其余 tab 默认 0.1s 抓取拖拽（放大镜跟随）；仅"我的"tab 覆盖为
-      // 0.5s —— 满 0.5s 未滑动才弹账号窗，0.5s 内滑动位置仍走 Pan 抓取放大镜
-      longPressDuration: const Duration(milliseconds: 100),
+      // ── 主应用仅保留两项交互定制，其余手感全部走 5.2 原生默认 ──
+      // ① 长按「我的」0.5s 弹账号窗（仅该 tab 延后识别；其余 tab 原生按下即抬起）
+      // ② travelListenable（上文）：每帧外发胶囊连续位置 → 页面景深轨道跟随
+      // pillStyle / behavior / swell 均不传：原生 0.4s/0.15 飞行弹簧、原生
+      // 3%/0.75grip swell 弹簧、原生胶囊外观与落定 wobble、原生拖拽 scrub。
       longPressDurationByIndex: const {3: Duration(milliseconds: 500)},
       onLongTapItem: (i) {
         if (i == 3) {
@@ -585,11 +579,6 @@ class HomePageState extends ConsumerState<HomePage> {
         }
         return false;
       },
-      // 按住胶囊直接左右滑动切换（无需长按等待，对齐 demo 手感）
-      directDragSwitch: true,
-      // q 弹（按压缩放）：按下导航栏区域整栏放大（胶囊+图标+文案），松开
-      // easeOutBack 回弹；1.0256 = 放大量 0.0256（对齐主题版 demo 最终方案）
-      pressScale: 1.0256,
     );
 
     // 只对导航栏子树封顶底部 inset（页面其它地方仍用系统原值做安全区避让）

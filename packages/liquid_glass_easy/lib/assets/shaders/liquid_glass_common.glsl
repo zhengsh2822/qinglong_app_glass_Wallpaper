@@ -15,6 +15,20 @@
 precision GLASS_FLOAT_PRECISION float;
 #define PI 3.14159265
 
+// How far the bent ray travels, in logical px; the same for every lens size.
+#define REFRACTION_DEPTH_LOGICAL_PX 70.0
+
+// Below this many logical px the fringe is invisible: one read, no split.
+#define DISPERSION_MIN_LOGICAL_PX 0.66
+
+// 1 bends refraction as a full-radius capsule; 0 follows the shape's own normal.
+#define LIQUID_GLASS_CAPSULE_BEND 0
+
+// Dispersion's UV offset: `shift` is in logical px, so every pass size fringes the same.
+vec2 dispersionOffsetUv(float shift, float luma, vec2 texSizePx, float pxPerLogical) {
+    return vec2(shift * luma * pxPerLogical) / max(texSizePx, vec2(1.0));
+}
+
 /* ===========================
    CONSTS / SMALL HELPERS
    =========================== */
@@ -23,6 +37,17 @@ const float EPS_T = 1e-3;
 
 vec2  safe2(vec2 v){ return max(v, vec2(EPS)); }
 float safe1(float v){ return max(v, EPS); }
+
+// Offscreen images (including Picture.toImageSync shape bakes) use an inverted
+// texture Y axis on older Impeller GLES engines. Values stored in them stay in
+// Flutter coordinates; only the lookup UV changes. Newer GLES, Metal, Vulkan
+// and Skia already use the same orientation as FlutterFragCoord.
+vec2 glassRenderTextureUv(vec2 uv) {
+#if defined(IMPELLER_TARGET_OPENGLES) && !defined(IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED)
+    uv.y = 1.0 - uv.y;
+#endif
+    return uv;
+}
 
 float fastPow(float x, float n){ return exp2(n * log2(x)); }
 
@@ -149,7 +174,7 @@ float roundedRectangleShape(vec2 p, vec2 c, vec2 h, float r){
    SQUIRCLE ROUNDED RECTANGLE (Ln-norm continuous corners)
    ---------------------------------------------------
    Same construction as the rounded rect, but the corner occupies a
-   WIDER zone than the visual radius (Apple's continuous corners run
+   WIDER zone than the visual radius (continuous corners run
    ~1.528 × r along each edge) and uses an Ln-norm profile instead of
    the circular L2. `zone` is the corner-zone size in px and `n` the
    Ln exponent; both are derived ONCE per fragment from (radius,
@@ -160,7 +185,7 @@ float roundedRectangleShape(vec2 p, vec2 c, vec2 h, float r){
    NOTE: this is the "squircle" smoothing. The caller (the .frag shape
    branch) now passes a fixed smoothing of 1.0 for the squircle style.
    It is distinct from the `continuousRoundedRect*` family below, which
-   is the Apple capsule-style (circular belly + tuned G2 shoulder) curve.
+   is the capsule-style (circular belly + tuned G2 shoulder) curve.
    =========================== */
 float squircleShape(vec2 p, vec2 c, vec2 h, float zone, float n){
     vec2 q = abs(p - c) - h + zone;
@@ -242,12 +267,12 @@ ShapeData shapeToScreen(ShapeData d, vec2 scale){
    Continuous-corner zone + exponent from (radius, smoothing).
    ---------------------------------------------------
    smoothing 0 → zone = r, n = 2 (plain circular corner).
-   smoothing 1 → zone = 1.528 r (Apple's continuous-corner extension),
+   smoothing 1 → zone = 1.528 r (the continuous-corner extension),
    n ≈ 3.26 chosen so the curve passes through the SAME apex point as
    the circular corner of radius r — the perceived radius stays r.
    The zone is clamped to the shorter half-side, so as the radius
    approaches full (capsule) the zone collapses back to r and n → 2:
-   a smooth degradation to a circular cap, exactly like iOS/Figma.
+   a smooth degradation to a circular cap.
    Returns vec2(zone, n).
    =========================== */
 vec2 squircleCornerParams(float r, float smoothing, float maxCorner){
@@ -255,7 +280,7 @@ vec2 squircleCornerParams(float r, float smoothing, float maxCorner){
     // approaches the maximum the zone collapses back to r and the
     // exponent below lands exactly on n = 2 — the smoothing fades out
     // and the shape returns to the PLAIN rounded rectangle (a clean
-    // capsule at full radius), matching iOS/Figma behavior.
+    // capsule at full radius).
     float zone  = min(r * (1.0 + 0.528 * smoothing), maxCorner);
     // Solve  1 - 2^(-1/n) = (1 - 1/sqrt(2)) * r / zone  for n, so the
     // Ln corner's 45° apex coincides with the circular corner's apex.
@@ -340,7 +365,7 @@ const float CRR_DEGEN    = 1e-20;   // both offsets vanish: no radius to pick
 // is short of room — a capsule only gets its full reach once it is twice as
 // long as it is tall, and linear slack makes everything below that read as a
 // plain rounded rectangle. At t^0.6 a 1.2:1 capsule keeps 6.6 px of reach
-// instead of 3.5, and the outline is still within 0.42% of the reference.
+// instead of 3.5, and the outline error stays within 0.42%.
 //
 // The min() is the guard the shaping needs: t^0.6 > t below t = 0.045, so
 // without it a nearly-round edge would ask for more reach than it has room
@@ -421,109 +446,20 @@ ShapeData evaluateContinuousRoundedRect(
 }
 
 /* ===========================
-   SHARED CORE: REFRACTION FROM ANCHOR
-   =========================== */
-vec2 refractFromAnchorPx(
-    vec2 frag,
-    vec2 anchor,
-    float df,
-    float mag,
-    float flip,
-    float t
-){
-    vec2 v = frag - anchor;
-    float s = max(df, EPS);
-    vec2 refr = anchor + v / s;
-
-    float k = smoothstep(1.0 - flip, 1.0, t);
-    vec2 flipped = anchor - (refr - anchor);
-
-    return mix(refr, flipped, k);
-}
-
-/* ===========================
-   Unified Anchor Helper
-   =========================== */
-vec2 computeInsetAnchor(vec2 fragPx, vec2 normal, float sdf, float insetPx){
-    return fragPx - normal * (sdf + insetPx);
-}
-
-/* ===========================
-   DISTORTION FACTOR
-   =========================== */
-float computeDistortionFactor(float u_distortion, float t){
-    float d = clamp(u_distortion,0.0,1.0) * 100.0;
-    return 1.0 + d * pow(t, d);
-}
-//float computeDistortionFactor(float u_distortion, float zoneT) {
-//    // clamp distortion input
-//    float distortionClamped = clamp(u_distortion, 0.0, 1.0);
-//    float distortionStrength = distortionClamped * 100.0;
-//
-//
-//    // --- stronger curve (outer edge emphasis)
-//    //float edgeFactorStrongCurve = pow(zoneT, distortionStrength) * 0.5;
-//    float edgeFactorStrongCurve = pow(zoneT, distortionStrength);
-//
-//    float distortionStrong = 1.0 + distortionStrength * edgeFactorStrongCurve;
-//
-//    // --- softer curve (inner falloff)
-//    float edgeFactorSoftCurve = pow(zoneT, 5.0) * 0.08;
-//    float distortionSoft = 1.0 + distortionStrength * edgeFactorSoftCurve;
-//
-//    // --- combined result
-//    float distortionFactor = distortionStrong + (distortionSoft - 1.0);
-//    //float distortionFactor = distortionStrong;
-//
-//    return distortionFactor;
-//}
-
-/* ===========================
-   FINAL UNIFIED REFRACTION (PX)
-   =========================== */
-vec2 computeShapeRefraction(
-    vec2 fragPx,
-    vec2 normal,
-    float sdf,
-    float insetPx,
-    float distortionFactor,
-    float magnification,
-    float diagonalFlip,
-    float zoneT
-){
-    vec2 anchor = computeInsetAnchor(fragPx, normal, sdf, insetPx);
-    return refractFromAnchorPx(
-        fragPx,
-        anchor,
-        distortionFactor,
-        magnification,
-        diagonalFlip,
-        zoneT
-    );
-}
-
-/* ===========================
-   PHYSICAL REFRACTION (Snell's law via a 3D surface normal)
+   REFRACTION (Snell's law via a 3D surface normal)
    ---------------------------------------------------------
    Lifts the 2D SDF gradient into a 3D normal that faces the viewer
    deep inside the glass and tilts outward at the edge, then bends the
    incident ray with refract() and displaces the sample by its
    screen-space part.
 
-   Three independent controls:
-     • refractiveIndex (IOR) — the bending ANGLE. Snell's law saturates,
-       so its useful range is ~1.0–2.0; beyond that the ray is already
-       fully bent and higher values barely change the look.
-     • thickness        — the WIDTH of the beveled edge band (the `h` ramp).
-     • strength         — HOW MUCH the sample is displaced (the public lens
-       `distortion` dial, 0..1). This is the magnitude knob; without it the
-       displacement is welded to `thickness` and the index becomes the only
-       (saturating) control.
-   REFRACTION_DEPTH_SCALE is an extra global multiplier (1.0).
+   Two controls:
+     • refractiveIndex — how hard the ray bends. 1.0 is no bending; the
+       bend saturates, so small steps above 1.0 already move a lot.
+     • thickness       — the WIDTH of the beveled edge band (the `h` ramp).
+     • depth           — how far the bent ray travels: a fixed
+       REFRACTION_DEPTH_LOGICAL_PX logical px.
    =========================== */
-#ifndef REFRACTION_DEPTH_SCALE
-#define REFRACTION_DEPTH_SCALE 1.0
-#endif
 
 vec2 computeRefractedPosition(
     vec2 fragPx,
@@ -531,7 +467,7 @@ vec2 computeRefractedPosition(
     float sdf,
     float thickness,
     float refractiveIndex,
-    float strength,
+    float depth,
     float zoneT
 ){
     // 2D gradient -> 3D surface normal.
@@ -545,11 +481,10 @@ vec2 computeRefractedPosition(
 
     vec3 refr = refract(I, normal3D, eta);
 
-    // Displace by the refracted ray's screen-space (xy) component. The
-    // `strength` dial scales the travel distance independently of the band
-    // width; the 5.0 matches the original optical tuning.
-    float depth = thickness * strength * 5.0 * REFRACTION_DEPTH_SCALE * zoneT;
-    return fragPx + refr.xy * depth;
+    // Displace by the refracted ray's screen-space (xy) component, fading to
+    // nothing at the band's inner end.
+    float travel = depth * zoneT;
+    return fragPx + refr.xy * travel;
 }
 
 vec2 applyLensMagnification(

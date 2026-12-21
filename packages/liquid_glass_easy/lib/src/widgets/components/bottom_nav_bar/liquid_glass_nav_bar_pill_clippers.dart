@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../utils/liquid_glass_shape.dart';
 import 'liquid_glass_nav_bar_pill.dart';
@@ -48,8 +48,7 @@ class NavBarOutsidePillClipper extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) {
-    final full = Path()
-      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
+    final full = Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
     final pill =
         liquidGlassNavPillOutline(pillRect.size, shape).shift(pillRect.topLeft);
     return Path.combine(PathOperation.difference, full, pill);

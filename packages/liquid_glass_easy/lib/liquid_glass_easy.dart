@@ -3,9 +3,6 @@ export 'package:liquid_glass_easy/src/widgets/liquid_glass_view.dart';
 // `LiquidGlassGeometry`, `LiquidGlassBehavior`) is intentionally NOT
 // exported: it is the package's internal engine. App developers use
 // `LiquidGlassLens` (the layout-driven lens-anywhere widget) instead.
-// Only the two look groups reused by `LiquidGlassStyle` stay public.
-export 'package:liquid_glass_easy/src/widgets/liquid_glass_config.dart'
-    show LiquidGlassRefraction, LiquidGlassAppearance;
 // The shared styling descriptor (shape + appearance + refraction) used
 // across the lens, the LiquidGlass config and the components.
 export 'package:liquid_glass_easy/src/widgets/liquid_glass_style.dart'
@@ -18,21 +15,69 @@ export 'package:liquid_glass_easy/src/widgets/liquid_glass_style.dart'
 // on Skia / Web.
 export 'package:liquid_glass_easy/src/widgets/lens/liquid_glass_lens.dart'
     show LiquidGlassLens;
+// Group: DEPRECATED — `LiquidGlassBlender(smoothness: 0)` is the same
+// widget with a different default, and says the same thing.
+export 'package:liquid_glass_easy/src/widgets/lens/liquid_glass_group.dart'
+    show LiquidGlassGroup;
+// Batch: wrap a subtree and let every LiquidGlassLens inside it share ONE
+// read of the backdrop — the same glass, any number of them, at the cost of
+// a single lens. Members must not overlap each other.
+export 'package:liquid_glass_easy/src/widgets/lens/liquid_glass_batch.dart'
+    show LiquidGlassBatch, LiquidGlassBatchMode;
 // Blender: wrap a subtree and merge 2–6 descendant LiquidGlassLens
 // widgets into one smooth metaball glass surface.
 export 'package:liquid_glass_easy/src/widgets/lens/liquid_glass_blender.dart'
     show LiquidGlassBlender;
 export 'package:liquid_glass_easy/src/widgets/lens/liquid_glass_shaders.dart'
     show LiquidGlassShaders;
+// Renderer switches: `LiquidGlassEngine.liteGlassOnSkia` and
+// `liteGlassOnImpeller` put every lens on the shader-free lite glass.
+export 'package:liquid_glass_easy/src/widgets/liquid_glass_engine.dart'
+    show LiquidGlassEngine;
+// Configuration: how glass blurs, in a batch and out of one, and how a batch
+// shares its read.
+export 'package:liquid_glass_easy/src/widgets/liquid_glass_configuration.dart'
+    show LiquidGlassConfiguration, LiquidGlassBlurMethod;
+// Lite: the shader-free glass — frost, tint and a painted rim
+// — for surfaces that are not lenses, and what every lens wears under the
+// engine switches above and `LiquidGlassStyle.liteGlass`.
+export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_lite.dart'
+    show LiquidGlassLite;
 
 export 'package:liquid_glass_easy/src/controllers/liquid_glass_controller.dart';
 export 'package:liquid_glass_easy/src/controllers/liquid_glass_view_controller.dart';
 
-export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_blur.dart';
+// Adaptivity: glass tint + content color flip with the background behind
+// the lens (LiquidGlassStyle.adaptivity + LiquidGlassView.adaptiveSampling).
+export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_adaptivity.dart'
+    show
+        LiquidGlassAdaptivity,
+        LiquidGlassAdaptiveSampling,
+        LiquidGlassAdaptivityLink,
+        LiquidGlassAdaptivityController,
+        LiquidGlassBrightnessFallback,
+        LiquidGlassSystemChrome;
+// Adaptive area: an invisible region that samples once and drives the
+// verdict for every adaptive widget inside it (the group form of
+// adaptivity — no link wiring needed).
+export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_adaptive_area.dart'
+    show LiquidGlassAdaptiveArea, LiquidGlassAdaptiveAreaScope;
+// Adaptive content: makes bare icons/text (no glass behind them) follow
+// the animated adaptive content color, like a lens child would.
+export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_adaptive_content.dart'
+    show LiquidGlassAdaptiveContent;
+// Scroll edge treatment: an adaptive fading dim band pinned over a
+// scrollable's edge, keeping floating glass elements legible (a
+// dimming scroll edge effect).
+export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_scroll_edge.dart'
+    show LiquidGlassScrollEdge, LiquidGlassEdge, LiquidGlassScrollEdgeStyle;
 // The two clip helpers are shared between the widget-level clip and the
 // render object's own, so they are library-wide but not API.
 export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_shape.dart'
-    hide liquidGlassOutlinePath, liquidGlassUsesExactClipPath;
+    hide
+        liquidGlassOutlinePath,
+        liquidGlassUsesExactClipPath,
+        LiquidGlassLitShape;
 // Custom glyphs: the builder every icon slot accepts (SVG, PNG,
 // CustomPaint) and the state it is handed — resolved color, box size,
 // and whether this layer draws the selected state.
@@ -43,10 +88,7 @@ export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_glyph.dart'
         LiquidGlassLabel,
         LiquidGlassLabelBuilder;
 export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_draggable.dart';
-export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_light_mode.dart';
-export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_border_mode.dart';
-export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_refraction_mode.dart';
-export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_refraction_type.dart';
+export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_light.dart';
 export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_refresh_rate.dart';
 export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_position.dart';
 export 'package:liquid_glass_easy/src/widgets/utils/liquid_glass_spring.dart';
@@ -72,6 +114,13 @@ export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_button.dar
 export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_fab.dart';
 // Dialogs & dialog presenter helper.
 export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_dialog.dart';
+// Sheets. `showLiquidGlassSheet` is Flutter's own `showModalBottomSheet`
+// with the glass where its filled Material used to be — every parameter
+// of theirs forwarded, plus the style. The panel itself is a plain
+// widget: place one bottom-aligned, or inside anything else that owns
+// the motion.
+export 'package:liquid_glass_easy/src/widgets/components/liquid_glass_sheet.dart'
+    show showLiquidGlassSheet, LiquidGlassSheet, LiquidGlassSheetAnchor;
 // Drop-in glass form controls. Only the high-level widgets + their
 // layout descriptors are public; the low-level track/thumb builders stay
 // internal.
@@ -107,7 +156,13 @@ export 'package:liquid_glass_easy/src/widgets/components/bottom_nav_bar/liquid_g
         LiquidGlassPillMode,
         LiquidGlassTabItemStyle,
         LiquidGlassTabPillStyle,
-        LiquidGlassTabMagnifierPillStyle;
+        LiquidGlassTabMagnifierPillStyle,
+        LiquidGlassTabPillBehavior,
+        LiquidGlassTabBarSwell;
+// Morph: glass that measures its child and flows to the new size —
+// two blender blobs drawn as one surface, so mid-morph it has a waist.
+export 'package:liquid_glass_easy/src/widgets/components/morph/liquid_glass_morph.dart';
+export 'package:liquid_glass_easy/src/widgets/components/morph/liquid_glass_morph_motion.dart';
 
 // ── Internal / showcase-only / animation-in-progress ───────
 // The following are intentionally NOT exported:
@@ -131,8 +186,3 @@ export 'package:liquid_glass_easy/src/widgets/components/bottom_nav_bar/liquid_g
 // The example app still drives all of these in its showcase and
 // imports them directly from 'src' (with an implementation_imports
 // ignore) instead of relying on the public barrel.
-
-// LiquidGlassShowcase + LiquidGlassPlayground are UNDER MAINTENANCE and
-// temporarily not exported. Re-enable these once their rework lands.
-// export 'package:liquid_glass_easy/src/demos/liquid_glass_showcase.dart';
-// export 'package:liquid_glass_easy/src/demos/liquid_glass_playground.dart';

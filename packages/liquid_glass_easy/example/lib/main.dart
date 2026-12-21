@@ -19,7 +19,12 @@ import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 //     flutter run -t lib/gallery.dart
 // -------------------------------------------------------------------------
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Compile every glass program before the first frame: the lens's two and
+  // the blender's merged-surface entry. Without this the blender below paints
+  // nothing until its shader arrives — not even a lone lens's frosted fallback.
+  await LiquidGlassShaders.ensureLoaded();
   runApp(const MyApp());
 }
 
@@ -61,20 +66,10 @@ class _LensImagePageState extends State<LensImagePage> {
   static const _groupStyle = LiquidGlassStyle(
     shape: LiquidGlassShape.continuousRoundedRectangle(
       cornerRadius: 36,
-      borderWidth: 1.5,
     ),
-    appearance: LiquidGlassAppearance(
-      color: Color(0x14FFFFFF),
-      saturation: 1.05,
-      blur: LiquidGlassBlur(sigmaX: 3, sigmaY: 3),
-    ),
-    refraction: LiquidGlassRefraction(
-      refractionType: OpticalRefraction(
-        refraction: 1.5,
-        refractionWidth: 24,
-        depth: 0.7,
-      ),
-    ),
+    color: Color(0x14FFFFFF),
+    saturation: 1.05,
+    blur: 3,
   );
 
   @override

@@ -35,7 +35,9 @@
 //     rounded-rect gradients (exact, single pass, no dFdx and no 5-tap).
 // SKIA_GRAPHICS_BACKEND (impellerc's SkSL-target define): take the analytic
 // branch so this entry compiles as valid SkSL on `flutter build web` (3.44+).
-#if !defined(METABALL_SKIA) && !defined(SKIA_GRAPHICS_BACKEND)
+// Desktop (Impeller on GLES) takes the analytic branch too: derivatives read
+// back as zero there, which drops refraction.
+#if !defined(METABALL_SKIA) && !defined(SKIA_GRAPHICS_BACKEND) && !defined(LIQUID_GLASS_DESKTOP)
 #define GLASS_USE_DERIVATIVE_GRAD
 #define SHAPE_GRAD_1TAP 1
 #else
@@ -69,115 +71,191 @@ uniform vec2 u_resolution;
 uniform sampler2D u_texture_input;
 
 // --- Packed uniforms (Metal [[buffer(N)]] limit fix) -----------------------
-// iOS 26 Impeller binds each runtime-effect uniform to its own Metal buffer
-// and caps at ~30; this shader had 52 declarations. The six per-lens vec4s in
-// each group are collapsed into a vec4[6] ARRAY (one declaration / one binding
-// instead of six), and the scalar block is merged into vec4s — exactly as in
-// liquid_glass.frag. The #define block below restores every original name, and
-// the float-offset order is IDENTICAL to the old per-uniform layout, so
-// packMetaballGlassUniforms is unchanged.
+// Impeller on iOS binds each runtime-effect uniform to its own Metal buffer
+// and caps at ~30, so what is scarce here is DECLARATIONS, not floats.
+//
+// The per-lens data therefore rides in mat4s: one holds TWO members, as four
+// vec4 columns — (lens, meta, lens, meta). Eight members cost four
+// declarations where twelve vec4s used to carry six.
+//
+// mat4 and nothing else. Every matrix column aligns to 16 bytes, so a mat3
+// occupies twelve floats to hold nine and a mat2 eight to hold four — and the
+// backends need not agree about it. A mat4 is sixteen floats packed or
+// padded, which is the only layout `setFloat` can address the same way
+// everywhere. Same reason there is not a single vec3 in this file.
+//
+// Arrays (vec4[6]) were tried and reverted: Impeller's setFloat index mapping
+// for uniform ARRAYS is what desynced the Dart packer (read as a too-large
+// u_smoothness -> phantom centre blob + screen frost). A matrix is a
+// different construct, addressed column-major as sixteen consecutive floats.
+//
+// Column layout of each u_lensPairN:
+//   [0] lens A = (centerX, centerY, halfWidth, halfHeight) px
+//   [1] meta A = (cornerRadius px, packedScale, cornerStyle, opacity)
+//   [2] lens B, [3] meta B — the same, for the odd member of the pair.
+//
+//   packedScale is that lens's flex (deformed/rest) as two 11-bit values
+//   — see unpackScale; 0 means undeformed. It took over the old `enabled`
+//   slot: an absent lens is packed all-zero, so the lens column's .z
+//   (half-width) already IS the enabled bit and every guard reads that.
+//   The meta's fourth slot is the member's own opacity, 0 to 1: it blends
+//   across the bridge on the same weight as the tint, and the group's
+//   u_glassOpacity multiplies the result.
+uniform mat4 u_lensPair0;
+uniform mat4 u_lensPair1;
+uniform mat4 u_lensPair2;
+uniform mat4 u_lensPair3;
 
-// A/B TEST (array-revert): the per-lens groups are declared as SIX individual
-// vec4 uniforms again (NOT vec4[6] arrays), to isolate whether Impeller's
-// setFloat index mapping for uniform ARRAYS — the one construct the working
-// single-lens shader never uses — is what desynced the Dart packer (read as a
-// too-large u_smoothness → phantom centre blob + screen frost on blend). The
-// scalar vec4 packs (u_warp/u_packA/B/C) are KEPT (proven good in liquid_glass.frag).
-// u_lensN = (centerX, centerY, halfWidth, halfHeight) px.
-uniform vec4 u_lens0;
-uniform vec4 u_lens1;
-uniform vec4 u_lens2;
-uniform vec4 u_lens3;
-uniform vec4 u_lens4;
-uniform vec4 u_lens5;
-// u_lensMetaN = (cornerRadius px, packedScale, cornerStyle, spare).
-//   packedScale is this lens's flex (deformed/rest) as two 11-bit values
-//   — see unpackScale; 0 means undeformed. It took over the old `enabled` slot:
-//   an absent lens is packed all-zero, so u_lensN.z (half-width) already IS the
-//   enabled bit and every guard reads that instead.
-//   The fourth slot is unused. It carried per-side blend activations back when
-//   a continuous corner had to be flattened to blend cleanly.
-uniform vec4 u_lensMeta0;
-uniform vec4 u_lensMeta1;
-uniform vec4 u_lensMeta2;
-uniform vec4 u_lensMeta3;
-uniform vec4 u_lensMeta4;
-uniform vec4 u_lensMeta5;
+// The original per-lens names, restored so the body below reads unchanged.
+#define u_lens0     u_lensPair0[0]
+#define u_lensMeta0 u_lensPair0[1]
+#define u_lens1     u_lensPair0[2]
+#define u_lensMeta1 u_lensPair0[3]
+#define u_lens2     u_lensPair1[0]
+#define u_lensMeta2 u_lensPair1[1]
+#define u_lens3     u_lensPair1[2]
+#define u_lensMeta3 u_lensPair1[3]
+#define u_lens4     u_lensPair2[0]
+#define u_lensMeta4 u_lensPair2[1]
+#define u_lens5     u_lensPair2[2]
+#define u_lensMeta5 u_lensPair2[3]
+#define u_lens6     u_lensPair3[0]
+#define u_lensMeta6 u_lensPair3[1]
+#define u_lens7     u_lensPair3[2]
+#define u_lensMeta7 u_lensPair3[3]
+
+// Per-member TINT — one straight-alpha RGBA column each, four members per
+// mat4. Two declarations for all eight, which is why this could be added
+// without going back over the Metal binding cap.
+//
+// Every member always carries a colour: its own when it has an adaptive
+// verdict, the group's otherwise. So the shader has one rule instead of two,
+// and a group where nobody adapts blends eight identical colours back into
+// exactly the group colour.
+uniform mat4 u_lensTintA;
+uniform mat4 u_lensTintB;
+
+#define u_lensTint0 u_lensTintA[0]
+#define u_lensTint1 u_lensTintA[1]
+#define u_lensTint2 u_lensTintA[2]
+#define u_lensTint3 u_lensTintA[3]
+#define u_lensTint4 u_lensTintB[0]
+#define u_lensTint5 u_lensTintB[1]
+#define u_lensTint6 u_lensTintB[2]
+#define u_lensTint7 u_lensTintB[3]
+
+// Desktop walks the members in a loop: ANGLE's D3D compiler takes minutes on
+// eight inlined copies. Mobile GL drivers run the loop ~10x slower.
+#ifdef LIQUID_GLASS_DESKTOP
+mat4 memberPair(int k) {
+    if (k < 2) return u_lensPair0;
+    if (k < 4) return u_lensPair1;
+    if (k < 6) return u_lensPair2;
+    return u_lensPair3;
+}
+
+vec4 memberLens(int k) { return memberPair(k)[2 * (k - 2 * (k / 2))]; }
+vec4 memberMeta(int k) { return memberPair(k)[2 * (k - 2 * (k / 2)) + 1]; }
+vec4 memberTint(int k) {
+    return (k < 4) ? u_lensTintA[k] : u_lensTintB[k - 4];
+}
+#endif
+
 // ── Shared glass block (same semantics as liquid_glass.frag) ──────────────
 // All loose scalars are merged into vec4s to cut bindings; the #define block
 // below restores their original names. The float-offset ORDER here is the exact
 // order packMetaballGlassUniforms writes with setFloat(i++,…) — keep in lockstep.
-// x=magnification  y=distortion  z=distortionThicknessPx  w=enableBackgroundTransparency
+// x=magnification  y=refractionIndex  z=refractionWidthPx  w=dispersion
 uniform vec4 u_warp;
-// x=smoothness (the metaball "gooeyness", px)  y=diagonalFlip  z=borderWidth  w=borderSoftness
+// x=smoothness (the metaball "gooeyness", px)  y=saturation  z=specularThickness  w=glowThickness
 uniform vec4 u_warpB;
-// x=borderAlpha  y=lightIntensity  z=lightDirection  w=honorBackdropAlpha
+// x=borderAlpha  y=specularIntensity  z=specularAngle  w=honorBackdropAlpha
 uniform vec4 u_warpC;
 // x=blur (in-shader blur radius, fragment px)  y=shapeAaPx (edge-AA band)
-// z=lightSpread (optical-rim angular spread)  w=unused
+// z=specularSpread  w=mergeEnabled (0 = hard union)
 uniform vec4 u_warpD;
 
-uniform vec4  u_borderColor;
-uniform vec4  u_lightColor;
-uniform vec4  u_shadowColor;
+// Each light's own colour, straight alpha: alpha 0 keeps the picked-up
+// colour, 1 draws the light in this colour as given.
+uniform vec4  u_specularColor;
+uniform vec4  u_glowColor;
 uniform vec4  u_lensColor;
-// x=oneSideLightIntensity  y=chromaticAberration  z=saturation  w=lightMode
+// The rim's tint: the blended member colour (lensTint).
+#define rimTint lensTint
+// x=glowAngle  y=glowSpread  z=borderSharpness  w=glowIntensity
 uniform vec4 u_packA;
-// x=refractionMode  y=refractionType  z=refractionIndex  w=ambientIntensity
-uniform vec4 u_packB;
-// x=doubleSideLightIntensity  y=borderSaturation  z=borderSolidity  w=borderMode
-uniform vec4 u_packC;
+// The second specular: x=thicknessPx  y=sharpness  z=angle  w=spread.
+// A zero thickness turns it off.
+uniform vec4 u_specular2;
+// The second specular's own colour, as u_specularColor.
+uniform vec4 u_specular2Color;
+// Far-arc strength per light: x=specular  y=glow  z=second specular;
+// w=the second specular's intensity (folded in, one declaration fewer).
+uniform vec4 u_lightOpposite;
 
 // Capture-region mapping (see liquid_glass.frag): xy=offset, zw=size. Full-frame
 // capture = offset (0,0), size u_resolution. MUST be the last uniform — see
 // packMetaballGlassUniforms.
 uniform vec4 u_imageRegion;
 
+// The baked field (metaball_geometry.frag): x = distance range px, 0 = none,
+// y = 1 when one tint covers every member, zw = texture size px.
+uniform vec4 u_geom;
+// xy = the bake's origin in fragment px; z = which texture a bake pass writes;
+// w = the glass's opacity, which every glass output is multiplied by.
+uniform vec4 u_geomB;
+uniform sampler2D u_geomDist;    // raw field (16 bits), gradient
+uniform sampler2D u_geomAnchor;  // anchor x, y (16 bits each)
+// Keep bend before tint, matching their first use below. Vulkan reflection can
+// order samplers by use; Dart binds these textures by their sampler index.
+uniform sampler2D u_geomBend;    // bend xy, bridge
+uniform sampler2D u_geomTint;    // the blended member colour
+
 // --- Restore original names ------------------------------------------------
 // u_lensN / u_lensMetaN are real individual uniforms, so they need no aliases;
 // only the scalar vec4 packs are aliased back to their original names below.
 #define u_magnification                u_warp.x
-#define u_distortion                   u_warp.y
-#define u_distortionThicknessPx        u_warp.z
-#define u_enableBackgroundTransparency u_warp.w
+#define u_refractionIndex              u_warp.y
+#define u_refractionWidthPx            u_warp.z
+#define u_dispersion                   u_warp.w
+#define u_saturation                   u_warpB.y
+#define u_glowThickness                u_warpB.w
 #define u_smoothness                   u_warpB.x
-#define u_diagonalFlip                 u_warpB.y
 #define u_borderWidth                  u_warpB.z
-#define u_borderSoftness               u_warpB.w
 #define u_borderAlpha                  u_warpC.x
-#define u_lightIntensity               u_warpC.y
-#define u_lightDirection               u_warpC.z
-#define u_honorBackdropAlpha           u_warpC.w
+#define u_specularIntensity            u_warpC.y
+#define u_specularAngle                u_warpC.z
+// u_warpC.w: 1.0 honors the backdrop's alpha, plus 2.0 when the glow fades
+// over dark backdrops (LiquidGlassConfiguration.rimLiftOnDark off).
+#define u_honorBackdropAlpha           (mod(u_warpC.w, 2.0))
+#define u_rimDarkFade                  (step(1.5, u_warpC.w))
 #define u_blur                         u_warpD.x
 #define u_shapeAaPx                    u_warpD.y
-#define u_lightSpread                  u_warpD.z
+#define u_specularSpread               u_warpD.z
+// 0 = the metaball is OFF: members are unioned hard, nearest wins outright,
+// and none of the smin / influence-weight machinery runs. See nearestMember.
+#define u_mergeEnabled                 u_warpD.w
 #define u_imageOffset                  u_imageRegion.xy
 #define u_imageSize                    u_imageRegion.zw
-#define u_oneSideLightIntensity        u_packA.x
-#define u_chromaticAberration          u_packA.y
-#define u_saturation                   u_packA.z
-#define u_lightMode                    u_packA.w
-#define u_refractionMode               u_packB.x
-#define u_refractionType               u_packB.y
-#define u_refractionIndex              u_packB.z
-#define u_ambientIntensity             u_packB.w
-#define u_doubleSideLightIntensity     u_packC.x
-#define u_borderSaturation             u_packC.y
-#define u_borderSolidity               u_packC.z
-#define u_borderMode                   u_packC.w
+#define u_glowAngle                    u_packA.x
+#define u_glowSpread                   u_packA.y
+#define u_borderSharpness              u_packA.z
+#define u_glowIntensity                u_packA.w
+#define u_specular2Intensity           u_lightOpposite.w
+// The glass's opacity: 1 draws it whole, 0 leaves the backdrop as it was.
+#define u_glassOpacity                 u_geomB.w
+// Each light as the border reads it: (angle in degrees, spread, intensity).
+#define u_specular vec3(u_specularAngle, u_specularSpread, u_specularIntensity)
+#define u_glow     vec3(u_glowAngle, u_glowSpread, u_glowIntensity)
 
 out vec4 frag_color;
 
-#define REFRACTION_SHAPE    0
-#define REFRACTION_RADIAL   1
-#define REFRACTION_STANDARD 0
-#define REFRACTION_OPTICAL  1
 
 // Rim angular response for the MERGED shape. 0 = the production hard rim
 // (front/back of the light axis, zero at 90°); 1 = half-Lambert wrap (0.5
 // at 90°) so the concave neck — whose normals are perpendicular to the
 // light — keeps a rim and the merged border stays connected. Tune 0..1.
-#define METABALL_RIM_WRAP 1.0
+#define METABALL_RIM_WRAP 0.0
 
 // EXPERIMENT (lens-anywhere-v4): two approaches to the bad CONTINUOUS blend.
 //
@@ -296,6 +374,30 @@ vec2 lensGradDir(vec2 p, vec4 lens, vec4 meta) {
     return vec2(0.0, sg.y);
 }
 
+// The bend's direction for one member: away from its spine, as a capsule
+// along the long side bends, whatever the corners. Zero on the spine.
+vec2 lensCapsuleDir(vec2 p, vec4 lens, vec4 meta) {
+#if LIQUID_GLASS_CAPSULE_BEND
+    vec2 s = unpackScale(meta.y);
+    vec2 halfSize, pRest;
+    lensRestSpace(p, lens, s, halfSize, pRest);
+    vec2 rel = pRest - lens.xy;
+    vec2 spine = max(halfSize - min(halfSize.x, halfSize.y), vec2(0.0));
+    vec2 away = (rel - clamp(rel, -spine, spine)) / s;
+    float awayLen = length(away);
+    return awayLen > EPS ? away / awayLen : vec2(0.0);
+#else
+    return vec2(0.0);
+#endif
+}
+
+// The blended capsule direction as a unit normal; the shape's own normal
+// where the members' directions cancel out.
+vec2 bendNormal(vec2 bend, vec2 fallback) {
+    float bendLen = length(bend);
+    return bendLen > EPS ? bend / bendLen : fallback;
+}
+
 // The distance actually fed into the metaball smin. For CONTINUOUS lenses,
 // renormalize the raw value to a first-order true distance (f / |grad f|) so
 // the smin's bridge, which assumes value == distance, sits on the real
@@ -343,6 +445,8 @@ float field(vec2 p) {
     if (u_lens3.z > 0.0) d = smoothUnion(d, lensDistance(p, u_lens3, u_lensMeta3), u_smoothness);
     if (u_lens4.z > 0.0) d = smoothUnion(d, lensDistance(p, u_lens4, u_lensMeta4), u_smoothness);
     if (u_lens5.z > 0.0) d = smoothUnion(d, lensDistance(p, u_lens5, u_lensMeta5), u_smoothness);
+    if (u_lens6.z > 0.0) d = smoothUnion(d, lensDistance(p, u_lens6, u_lensMeta6), u_smoothness);
+    if (u_lens7.z > 0.0) d = smoothUnion(d, lensDistance(p, u_lens7, u_lensMeta7), u_smoothness);
     return d;
 }
 
@@ -357,6 +461,8 @@ float fieldEik(vec2 p) {
     if (u_lens3.z > 0.0) d = smoothUnion(d, lensDistanceBlend(p, u_lens3, u_lensMeta3), u_smoothness);
     if (u_lens4.z > 0.0) d = smoothUnion(d, lensDistanceBlend(p, u_lens4, u_lensMeta4), u_smoothness);
     if (u_lens5.z > 0.0) d = smoothUnion(d, lensDistanceBlend(p, u_lens5, u_lensMeta5), u_smoothness);
+    if (u_lens6.z > 0.0) d = smoothUnion(d, lensDistanceBlend(p, u_lens6, u_lensMeta6), u_smoothness);
+    if (u_lens7.z > 0.0) d = smoothUnion(d, lensDistanceBlend(p, u_lens7, u_lensMeta7), u_smoothness);
     return d;
 }
 
@@ -371,6 +477,8 @@ float fieldContFlat(vec2 p) {
     if (u_lens3.z > 0.0) d = smoothUnion(d, lensDistanceContFlat(p, u_lens3, u_lensMeta3), u_smoothness);
     if (u_lens4.z > 0.0) d = smoothUnion(d, lensDistanceContFlat(p, u_lens4, u_lensMeta4), u_smoothness);
     if (u_lens5.z > 0.0) d = smoothUnion(d, lensDistanceContFlat(p, u_lens5, u_lensMeta5), u_smoothness);
+    if (u_lens6.z > 0.0) d = smoothUnion(d, lensDistanceContFlat(p, u_lens6, u_lensMeta6), u_smoothness);
+    if (u_lens7.z > 0.0) d = smoothUnion(d, lensDistanceContFlat(p, u_lens7, u_lensMeta7), u_smoothness);
     return d;
 }
 
@@ -387,6 +495,8 @@ float fieldHard(vec2 p) {
     if (u_lens3.z > 0.0) d = min(d, lensDistance(p, u_lens3, u_lensMeta3));
     if (u_lens4.z > 0.0) d = min(d, lensDistance(p, u_lens4, u_lensMeta4));
     if (u_lens5.z > 0.0) d = min(d, lensDistance(p, u_lens5, u_lensMeta5));
+    if (u_lens6.z > 0.0) d = min(d, lensDistance(p, u_lens6, u_lensMeta6));
+    if (u_lens7.z > 0.0) d = min(d, lensDistance(p, u_lens7, u_lensMeta7));
     return d;
 }
 
@@ -408,6 +518,10 @@ float bridgeWrap(vec2 fragPx, float smoothSdf) {
 // amount reuses the bridge indicator (`fieldHard - field`, ~0 isolated, ~1 at
 // the neck).
 float fieldShape(vec2 p) {
+    // Metaball off: the silhouette IS the hard union, so none of the bridge
+    // machinery below runs. bridgeWrap follows for free — with smooth == hard
+    // its indicator is 0, which is exactly "no neck".
+    if (u_mergeEnabled < 0.5) return fieldHard(p);
 #if METABALL_FLATTEN_CONTINUOUS_BLEND
     float styled = field(p);
     float bridge = fieldHard(p) - styled;                       // >= 0, peaks at neck
@@ -432,9 +546,8 @@ float fieldShape(vec2 p) {
 #endif
 }
 
-// Merged ShapeData. The gradient method is fixed at COMPILE time by the entry
-// file (SHAPE_GRAD_1TAP): Impeller → hardware-derivative 1-tap (dFdx, cheap);
-// Skia → 5-tap central difference (no dFdx).
+// Merged ShapeData for the NON-fused path only (an experiment macro on): a
+// 1-tap derivative if SHAPE_GRAD_1TAP, else a 5-tap central difference.
 ShapeData evaluateField(vec2 fragPx) {
 #if SHAPE_GRAD_1TAP
     return shapeFrom1Tap(fieldShape(fragPx));
@@ -460,23 +573,127 @@ ShapeData evaluateField(vec2 fragPx) {
 
 // Influence-weighted centroid: the magnification / radial-light anchor that
 // flows with the merged shape instead of snapping between fixed centers.
-void accumulateAnchor(vec4 lens, vec4 meta, vec2 p, inout vec2 acc, inout float wsum) {
+// The influence weight `w` is the same quantity the anchor is built from, so
+// the tint rides along on it for free: no second SDF, no second falloff to
+// tune. A member owns its own interior (its w is 1 where its SDF is <= 0) and
+// hands over across the bridge at exactly the rate u_smoothness set for the
+// geometry — so the colour seam sits where the shape seam already is.
+void accumulateAnchor(vec4 lens, vec4 meta, vec4 tint, vec2 p,
+                      inout vec3 acc, inout float wsum, inout vec4 tintAcc,
+                      inout float opacityAcc) {
     if (lens.z <= 0.0) return;
     float w = exp(-max(lensDistance(p, lens, meta), 0.0) / max(u_smoothness, EPS));
-    acc  += lens.xy * w;
+    // z carries the member's refraction depth: half its largest side.
+    acc  += vec3(lens.xy, min(lens.z, lens.w)) * w;
     wsum += w;
+    // PREMULTIPLIED, because two members can differ in alpha as well as hue —
+    // averaging straight alpha would drag the more transparent one's colour in
+    // at full strength.
+    tintAcc += vec4(tint.rgb * tint.a, tint.a) * w;
+    // The member's opacity rides the same weight, so two members fading
+    // apart cross over where their shapes fuse, as their colours do.
+    opacityAcc += meta.w * w;
 }
 
-vec2 anchorFor(vec2 p) {
-    vec2 acc = vec2(0.0);
+// Weighted premultiplied accumulation back to the straight-alpha colour
+// applyLensTint expects. No members in reach (a fragment out past every
+// blob's falloff) falls back to the group tint; it is masked out there anyway.
+vec4 resolveTint(vec4 tintAcc, float wsum) {
+    if (wsum <= EPS) return u_lensColor;
+    vec4 pm = tintAcc / wsum;
+    return (pm.a > EPS) ? vec4(pm.rgb / pm.a, pm.a) : vec4(0.0);
+}
+
+// The blended member opacity; whole where no member reaches (masked out).
+float resolveOpacity(float opacityAcc, float wsum) {
+    return (wsum > EPS) ? opacityAcc / wsum : 1.0;
+}
+
+// ── Hard union (u_mergeEnabled == 0) ─────────────────────────────────────
+//
+// With the metaball off there is nothing to blend, so nothing needs blending
+// maths: whichever member is nearest owns the fragment outright and hands over
+// its distance, its centre and its colour. No smin, no per-member exp(), no
+// accumulators — one compare per member instead.
+//
+// This is NOT the same as running the smooth path with smoothness 0. That
+// degenerates correctly for the DISTANCE, but its weights collapse to a 0/1
+// indicator, so two OVERLAPPING members both weigh 1 and their colours average
+// 50/50 with a hard step at each outline. Nearest-wins has no such tie.
+struct NearestMember {
+    float dist;
+    vec4  lens;
+    vec4  meta;
+    vec4  tint;
+};
+
+void keepNearest(vec2 p, vec4 lens, vec4 meta, vec4 tint, inout NearestMember n) {
+    if (lens.z <= 0.0) return;
+    float d = lensDistance(p, lens, meta);
+    if (d >= n.dist) return;
+    n.dist = d;
+    n.lens = lens;
+    n.meta = meta;
+    n.tint = tint;
+}
+
+NearestMember nearestMember(vec2 p) {
+    NearestMember n;
+    n.dist = 1e9;
+    n.lens = vec4(0.0);
+    n.meta = vec4(0.0);
+    n.tint = u_lensColor;
+#ifdef LIQUID_GLASS_DESKTOP
+    for (int k = 0; k < 8; k++) {
+        keepNearest(p, memberLens(k), memberMeta(k), memberTint(k), n);
+    }
+    return n;
+#endif
+    keepNearest(p, u_lens0, u_lensMeta0, u_lensTint0, n);
+    keepNearest(p, u_lens1, u_lensMeta1, u_lensTint1, n);
+    keepNearest(p, u_lens2, u_lensMeta2, u_lensTint2, n);
+    keepNearest(p, u_lens3, u_lensMeta3, u_lensTint3, n);
+    keepNearest(p, u_lens4, u_lensMeta4, u_lensTint4, n);
+    keepNearest(p, u_lens5, u_lensMeta5, u_lensTint5, n);
+    keepNearest(p, u_lens6, u_lensMeta6, u_lensTint6, n);
+    keepNearest(p, u_lens7, u_lensMeta7, u_lensTint7, n);
+    return n;
+}
+
+vec2 anchorFor(vec2 p, out vec4 tint, out float depth, out float opacity) {
+    // The branch is on a UNIFORM, so it costs nothing: every fragment in the
+    // draw takes the same side of it.
+    if (u_mergeEnabled < 0.5) {
+        NearestMember n = nearestMember(p);
+        tint = n.tint;
+        opacity = n.meta.w;
+        depth = min(n.lens.z, n.lens.w);
+        return (n.dist < 1e8) ? n.lens.xy : p;
+    }
+    vec3 acc = vec3(0.0);
     float wsum = 0.0;
-    accumulateAnchor(u_lens0, u_lensMeta0, p, acc, wsum);
-    accumulateAnchor(u_lens1, u_lensMeta1, p, acc, wsum);
-    accumulateAnchor(u_lens2, u_lensMeta2, p, acc, wsum);
-    accumulateAnchor(u_lens3, u_lensMeta3, p, acc, wsum);
-    accumulateAnchor(u_lens4, u_lensMeta4, p, acc, wsum);
-    accumulateAnchor(u_lens5, u_lensMeta5, p, acc, wsum);
-    return (wsum > EPS) ? acc / wsum : p;
+    vec4 tintAcc = vec4(0.0);
+    float opacityAcc = 0.0;
+    accumulateAnchor(u_lens0, u_lensMeta0, u_lensTint0, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens1, u_lensMeta1, u_lensTint1, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens2, u_lensMeta2, u_lensTint2, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens3, u_lensMeta3, u_lensTint3, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens4, u_lensMeta4, u_lensTint4, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens5, u_lensMeta5, u_lensTint5, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens6, u_lensMeta6, u_lensTint6, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    accumulateAnchor(u_lens7, u_lensMeta7, u_lensTint7, p, acc, wsum, tintAcc,
+                     opacityAcc);
+    tint = resolveTint(tintAcc, wsum);
+    opacity = resolveOpacity(opacityAcc, wsum);
+    depth = (wsum > EPS) ? acc.z / wsum : 0.0;
+    return (wsum > EPS) ? acc.xy / wsum : p;
 }
 
 // =====================================================
@@ -498,14 +715,22 @@ struct MergedField {
     float smoothSdf;   // == field(p)
     float hardSdf;     // == fieldHard(p)
     vec2  anchor;      // == anchorFor(p)
+    float depth;       // == anchorFor's depth out — the blended refraction depth
+    vec4  tint;        // == anchorFor's tint out — the blended member colour
+    float opacity;     // == anchorFor's opacity out — the blended member opacity
     vec2  grad;        // analytic merged gradient (METABALL_GRAD_ANALYTIC only)
+    vec2  bend;        // the members' capsule directions, blended as grad
+    vec4  h03;         // each member's blend weight, so the band alone
+    vec4  h47;         // folds the bend (mergedBend)
 };
 
-void accumulateMerged(vec2 p, vec4 lens, vec4 meta,
-                      inout float smoothSdf, inout float hardSdf,
-                      inout vec2 anchorAcc, inout float anchorW,
-                      inout vec2 gradAcc) {
-    if (lens.z <= 0.0) return;
+// Returns the member's blend weight h; 1 (no effect) for an absent member.
+float accumulateMerged(vec2 p, vec4 lens, vec4 meta, vec4 tint,
+                       inout float smoothSdf, inout float hardSdf,
+                       inout vec3 anchorAcc, inout float anchorW,
+                       inout vec4 tintAcc, inout float opacityAcc,
+                       inout vec2 gradAcc, inout vec2 bendAcc) {
+    if (lens.z <= 0.0) return 1.0;
 
     // The one raw SDF for this lens — shared by all three accumulators.
     float base = lensDistance(p, lens, meta);
@@ -515,8 +740,11 @@ void accumulateMerged(vec2 p, vec4 lens, vec4 meta,
 
     // Anchor weight (== accumulateAnchor).
     float w = exp(-max(base, 0.0) / max(u_smoothness, EPS));
-    anchorAcc += lens.xy * w;
+    anchorAcc += vec3(lens.xy, min(lens.z, lens.w)) * w;
     anchorW   += w;
+    // Tint on the same weight — see accumulateAnchor.
+    tintAcc   += vec4(tint.rgb * tint.a, tint.a) * w;
+    opacityAcc += meta.w * w;
 
     // Smooth union, inlined so the blend weight h is shared with the gradient.
     // h and the value are bit-identical to smoothUnion(smoothSdf, base, k).
@@ -532,24 +760,104 @@ void accumulateMerged(vec2 p, vec4 lens, vec4 meta,
     // takes its direction outright.
     gradAcc = mix(lensGradDir(p, lens, meta), gradAcc, h);
 #endif
+    // The capsule direction blends on the same weight as the gradient.
+    // Mobile folds it later, in the band only (mergedBend).
+#ifdef LIQUID_GLASS_DESKTOP
+    bendAcc = mix(lensCapsuleDir(p, lens, meta), bendAcc, h);
+#endif
+    return h;
 }
 
 MergedField evaluateMerged(vec2 p) {
     MergedField m;
+    // Metaball off: one pass of compares, then straight out — see nearestMember.
+    if (u_mergeEnabled < 0.5) {
+        NearestMember n = nearestMember(p);
+        m.smoothSdf = n.dist;
+        m.hardSdf   = n.dist;
+        m.anchor    = (n.dist < 1e8) ? n.lens.xy : p;
+        m.depth     = min(n.lens.z, n.lens.w);
+        m.tint      = n.tint;
+        m.opacity   = n.meta.w;
+#if METABALL_GRAD_ANALYTIC
+        // One gradient — the winner's own — instead of eight blended together.
+        m.grad = (n.dist < 1e8) ? lensGradDir(p, n.lens, n.meta) : vec2(0.0);
+#else
+        m.grad = vec2(0.0);
+#endif
+        m.bend = (n.dist < 1e8) ? lensCapsuleDir(p, n.lens, n.meta) : vec2(0.0);
+        return m;
+    }
     m.smoothSdf = 1e9;
     m.hardSdf   = 1e9;
     m.grad      = vec2(0.0);
-    vec2 anchorAcc = vec2(0.0);
+    m.bend      = vec2(0.0);
+    m.h03       = vec4(1.0);
+    m.h47       = vec4(1.0);
+    vec3 anchorAcc = vec3(0.0);
     float anchorW = 0.0;
-    accumulateMerged(p, u_lens0, u_lensMeta0, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    accumulateMerged(p, u_lens1, u_lensMeta1, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    accumulateMerged(p, u_lens2, u_lensMeta2, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    accumulateMerged(p, u_lens3, u_lensMeta3, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    accumulateMerged(p, u_lens4, u_lensMeta4, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    accumulateMerged(p, u_lens5, u_lensMeta5, m.smoothSdf, m.hardSdf, anchorAcc, anchorW, m.grad);
-    m.anchor = (anchorW > EPS) ? anchorAcc / anchorW : p;
+    vec4 tintAcc = vec4(0.0);
+    float opacityAcc = 0.0;
+#ifdef LIQUID_GLASS_DESKTOP
+    for (int k = 0; k < 8; k++) {
+        accumulateMerged(p, memberLens(k), memberMeta(k), memberTint(k),
+                         m.smoothSdf, m.hardSdf, anchorAcc, anchorW, tintAcc,
+                         opacityAcc, m.grad, m.bend);
+    }
+#else
+    m.h03.x = accumulateMerged(p, u_lens0, u_lensMeta0, u_lensTint0, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h03.y = accumulateMerged(p, u_lens1, u_lensMeta1, u_lensTint1, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h03.z = accumulateMerged(p, u_lens2, u_lensMeta2, u_lensTint2, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h03.w = accumulateMerged(p, u_lens3, u_lensMeta3, u_lensTint3, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h47.x = accumulateMerged(p, u_lens4, u_lensMeta4, u_lensTint4, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h47.y = accumulateMerged(p, u_lens5, u_lensMeta5, u_lensTint5, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h47.z = accumulateMerged(p, u_lens6, u_lensMeta6, u_lensTint6, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+    m.h47.w = accumulateMerged(p, u_lens7, u_lensMeta7, u_lensTint7, m.smoothSdf,
+                     m.hardSdf, anchorAcc, anchorW, tintAcc, opacityAcc, m.grad,
+                     m.bend);
+#endif
+    m.anchor = (anchorW > EPS) ? anchorAcc.xy / anchorW : p;
+    m.depth  = (anchorW > EPS) ? anchorAcc.z / anchorW : 0.0;
+    m.tint   = resolveTint(tintAcc, anchorW);
+    m.opacity = resolveOpacity(opacityAcc, anchorW);
     return m;
 }
+
+#ifndef LIQUID_GLASS_DESKTOP
+void foldBend(vec2 p, vec4 lens, vec4 meta, float h, inout vec2 bend) {
+    if (lens.z > 0.0) bend = mix(lensCapsuleDir(p, lens, meta), bend, h);
+}
+
+// The merged bend, folded on the weights evaluateMerged kept: the same mixes
+// in the same order, run only where the band needs them.
+vec2 mergedBend(vec2 p, MergedField m) {
+    if (u_mergeEnabled < 0.5) return m.bend;
+    vec2 bend = vec2(0.0);
+    foldBend(p, u_lens0, u_lensMeta0, m.h03.x, bend);
+    foldBend(p, u_lens1, u_lensMeta1, m.h03.y, bend);
+    foldBend(p, u_lens2, u_lensMeta2, m.h03.z, bend);
+    foldBend(p, u_lens3, u_lensMeta3, m.h03.w, bend);
+    foldBend(p, u_lens4, u_lensMeta4, m.h47.x, bend);
+    foldBend(p, u_lens5, u_lensMeta5, m.h47.y, bend);
+    foldBend(p, u_lens6, u_lensMeta6, m.h47.z, bend);
+    foldBend(p, u_lens7, u_lensMeta7, m.h47.w, bend);
+    return bend;
+}
+#endif
 
 // The fused path is exact only when fieldShape == field (no experiment macro)
 // AND the gradient comes from a SINGLE per-fragment pass: the 1-tap derivative
@@ -559,11 +867,28 @@ MergedField evaluateMerged(vec2 p) {
     ((SHAPE_GRAD_1TAP || METABALL_GRAD_ANALYTIC) && !METABALL_EIKONAL_CONTINUOUS && !METABALL_FLATTEN_CONTINUOUS_BLEND)
 
 // =====================================================
-// Background sampling (CA + optional in-shader blur), saturation, tint —
+// Background sampling (dispersion + optional in-shader blur), saturation, tint —
 // mirrors liquid_glass.frag's finalSample.
 // =====================================================
+// Engine-blur pass: u_imageRegion holds the pass clip, size negated. The input
+// texture is then u_resolution (the engine writes its size there).
+bool composePass() { return u_imageSize.x < 0.0; }
+
+// Where FlutterFragCoord counts from. Engines that crop the input to the clip
+// hand a texture smaller than the clip's far corner; newer ones keep the pass.
+vec2 fragOrigin() {
+    if (!composePass()) return vec2(0.0);
+    vec2 clipFar = u_imageOffset - u_imageSize;
+    bool clipLocal = u_resolution.x < clipFar.x - 1.0 ||
+                     u_resolution.y < clipFar.y - 1.0;
+    return clipLocal ? u_imageOffset : vec2(0.0);
+}
+
+vec2 imageSizePx() { return composePass() ? u_resolution : u_imageSize; }
+
 vec2 refractedToUv(vec2 refractedPx) {
-    vec2 uv = clamp((refractedPx - u_imageOffset) / u_imageSize,
+    vec2 imageOffset = composePass() ? fragOrigin() : u_imageOffset;
+    vec2 uv = clamp((refractedPx - imageOffset) / imageSizePx(),
                     vec2(0.001), vec2(0.999));
     // GLES sampler Y-flip — only on engines BEFORE the OpenGLES coordinate
     // unification (post-3.44.0 sets IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED).
@@ -575,42 +900,66 @@ vec2 refractedToUv(vec2 refractedPx) {
     return uv;
 }
 
-vec3 sampleChroma(vec2 uv, float shift) {
+vec3 sampleDispersed(vec2 uv, float shift) {
     vec3 color = texture(u_texture_input, uv).rgb;
-    if (shift < 0.001) return color;
+    if (shift < DISPERSION_MIN_LOGICAL_PX) return color;
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    vec2 offset = vec2(shift * luma);
+    vec2 offset = dispersionOffsetUv(shift, luma, imageSizePx(), max(u_shapeAaPx, 1.0));
     float r = texture(u_texture_input, uv + offset).r;
     float g = texture(u_texture_input, uv).g;
     float b = texture(u_texture_input, uv - offset).b;
     return vec3(r, g, b);
 }
 
-// Two-ring blur where EACH tap is a chroma-split sample, so CA happens BEFORE
-// the blur — the colour fringe is diffused by the frost, not laid over it.
-vec3 blurFieldChroma(vec2 uv, float shift) {
-    vec2 pxToUv = 1.0 / max(u_imageSize, vec2(EPS));
-    vec3 color = sampleChroma(uv, shift);
-    float count = 1.0;
-    for (int ring = 1; ring <= 2; ring++) {
-        float radius = u_blur * float(ring) * 0.5;
-        for (int tap = 0; tap < 6; tap++) {
-            float angle = 6.2831853 * float(tap) / 6.0 + float(ring) * 0.5;
-            vec2 duv = vec2(cos(angle), sin(angle)) * radius * pxToUv;
-            color += sampleChroma(clamp(uv + duv, vec2(0.001), vec2(0.999)), shift);
-            count += 1.0;
-        }
+// In-shader frost, as the lens's: equal-weight taps from the Gaussian's
+// inverse CDF on a golden-angle spiral each pixel turns by its own noise.
+#define BLUR_MAX_TAPS 40
+// Interleaved gradient noise in [0, 1).
+float blurNoise(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+vec3 blurFieldDispersed(vec2 uv, float shift) {
+    float sigma = u_blur;
+    vec2 texSizePx = imageSizePx();
+    vec2 pxToUv = 1.0 / max(texSizePx, vec2(1.0));
+    // A small blur needs few taps; the full 40 from sigma ~9.5 px up.
+    float n = clamp(floor(8.0 + 0.35 * sigma * sigma), 8.0, float(BLUR_MAX_TAPS));
+    vec2 p = FlutterFragCoord().xy;
+    float spin = 6.2831853 * blurNoise(p);
+    float jitter = blurNoise(p + vec2(23.0, 61.0));
+    // Each tap splits by the centre's luma, so the fringe blurs with the frost.
+    bool split = shift >= DISPERSION_MIN_LOGICAL_PX;
+    vec2 off = vec2(0.0);
+    if (split) {
+        float luma = dot(texture(u_texture_input, uv).rgb,
+                         vec3(0.2126, 0.7152, 0.0722));
+        off = dispersionOffsetUv(shift, luma, texSizePx, max(u_shapeAaPx, 1.0));
     }
-    return color / count;
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < BLUR_MAX_TAPS; k++) {
+        if (float(k) >= n) break;
+        // Radius by the 2D Gaussian's inverse CDF, cut at 3 sigma (98.9%).
+        float u = (float(k) + jitter) / n * 0.98889;
+        float r = sigma * sqrt(-2.0 * log(1.0 - u));
+        float a = float(k) * 2.39996323 + spin;
+        vec2 t = clamp(uv + vec2(cos(a), sin(a)) * r * pxToUv,
+                       vec2(0.001), vec2(0.999));
+        sum += split
+            ? vec3(texture(u_texture_input, t + off).r,
+                   texture(u_texture_input, t).g,
+                   texture(u_texture_input, t - off).b)
+            : texture(u_texture_input, t).rgb;
+    }
+    return sum / n;
 }
 
-vec3 sampleBackground(vec2 refractedPx, float caShift) {
+vec3 sampleBackground(vec2 refractedPx, float dispersionShift) {
     vec2 uv = refractedToUv(refractedPx);
-    // No in-shader blur (e.g. Impeller engine-blur path): CA on the sample.
-    if (u_blur < 0.5) return sampleChroma(uv, caShift);
-    // Skia in-shader blur: CA FIRST (each tap is a chroma sample), then the
+    // No in-shader blur (e.g. Impeller engine-blur path): dispersion on the sample.
+    if (u_blur < 0.5) return sampleDispersed(uv, dispersionShift);
+    // Skia in-shader blur: dispersion FIRST (each tap is a dispersed sample), then the
     // kernel averages — so the colour fringe is blurred along with the field.
-    return blurFieldChroma(uv, caShift);
+    return blurFieldDispersed(uv, dispersionShift);
 }
 
 vec3 applySaturation(vec3 color, float saturation) {
@@ -618,8 +967,9 @@ vec3 applySaturation(vec3 color, float saturation) {
     return mix(vec3(luminance), color, saturation);
 }
 
-vec4 finalSample(vec2 refractedPx, float shapeMask, float caShift, out vec3 preTintColor) {
-    vec3 refrColor = sampleBackground(refractedPx, caShift);
+vec4 finalSample(vec2 refractedPx, float shapeMask, float dispersionShift,
+                 vec4 lensTint, out vec3 preTintColor) {
+    vec3 refrColor = sampleBackground(refractedPx, dispersionShift);
     refrColor = applySaturation(refrColor, u_saturation);
     preTintColor = refrColor;
 
@@ -628,20 +978,97 @@ vec4 finalSample(vec2 refractedPx, float shapeMask, float caShift, out vec3 preT
     float coverage = shapeMask * texA;
 
     vec4 base = vec4(refrColor * shapeMask, coverage);
-    base.rgb = applyLensTint(base.rgb, shapeMask, u_lensColor, u_borderAlpha);
+    base.rgb = applyLensTint(base.rgb, shapeMask, lensTint, u_borderAlpha);
     return base;
 }
 
 float computeShapeMask(float shapeDistPx) {
     float aa = max(u_shapeAaPx, 1.0);
-    return 1.0 - smoothstep(-0.5 * aa, 0.5 * aa, shapeDistPx);
+    // Two thirds of the band sit inside the outline: the outline itself is
+    // 74% faded, so over a dark backdrop the lighter glass shows a thin dark
+    // hairline at its very edge. The optical rim measures from that centre.
+    return 1.0 - smoothstep(-0.667 * aa, 0.333 * aa, shapeDistPx);
 }
 
+// =====================================================
+// Baked field
+// =====================================================
+float unpack16(vec2 b) { return (b.x * 255.0 * 256.0 + b.y * 255.0) / 65535.0; }
+vec2 pack16(float v) {
+    float q = floor(clamp(v, 0.0, 1.0) * 65535.0 + 0.5);
+    float hi = floor(q / 256.0);
+    return vec2(hi, q - hi * 256.0) / 255.0;
+}
+
+vec2 geomUv(vec2 texel) {
+    return glassRenderTextureUv((texel + 0.5) / u_geom.zw);
+}
+
+vec3 distTexel(vec2 texel) {
+    vec4 t = texture(u_geomDist, geomUv(texel));
+    return vec3((2.0 * unpack16(t.rg) - 1.0) * u_geom.x, 4.0 * t.ba - 2.0);
+}
+
+vec2 anchorTexel(vec2 texel) {
+    vec4 t = texture(u_geomAnchor, geomUv(texel));
+    return vec2(unpack16(t.rg), unpack16(t.ba)) * u_geom.zw;
+}
+
+// The field and its anchor at [fragPx], filtered here: a 16-bit value
+// cannot be blended in its two bytes.
+void readBake(vec2 fragPx, out ShapeData sd, out vec2 anchorPx) {
+    vec2 tp = fragPx - u_geomB.xy - 0.5;
+    vec2 i0 = clamp(floor(tp), vec2(0.0), u_geom.zw - 2.0);
+    vec2 f = clamp(tp - i0, 0.0, 1.0);
+    vec2 dx = vec2(1.0, 0.0);
+    vec2 dy = vec2(0.0, 1.0);
+    vec3 v = mix(mix(distTexel(i0), distTexel(i0 + dx), f.x),
+                 mix(distTexel(i0 + dy), distTexel(i0 + dx + dy), f.x), f.y);
+    vec2 a = mix(mix(anchorTexel(i0), anchorTexel(i0 + dx), f.x),
+                 mix(anchorTexel(i0 + dy), anchorTexel(i0 + dx + dy), f.x),
+                 f.y);
+    // Rebuilt as shapeFrom1Tap builds it: the raw field over its gradient.
+    float gl = max(length(v.yz), EPS);
+    sd.sdf       = v.x;
+    sd.grad      = v.yz;
+    sd.normal    = v.yz / gl;
+    sd.orthoDist = v.x / gl;
+    anchorPx = a + u_geomB.xy;
+}
+
+#ifdef METABALL_BAKE
+// One texture of the bake per pass, chosen by u_geomB.z, in bake space.
+void main() {
+    vec2 p = FlutterFragCoord().xy;
+    MergedField mf = evaluateMerged(p);
+#if METABALL_GRAD_ANALYTIC
+    vec2 grad = mf.grad;
+#else
+    vec2 grad = shapeFrom1Tap(mf.smoothSdf).grad;
+#endif
+    float sel = u_geomB.z;
+    if (sel < 0.5) {
+        // The raw field, not the distance: refraction bends by it, as unbaked.
+        frag_color = vec4(pack16(0.5 + 0.5 * mf.smoothSdf / max(u_geom.x, EPS)),
+                          clamp(0.5 + 0.25 * grad, 0.0, 1.0));
+    } else if (sel < 1.5) {
+        vec2 a = mf.anchor / u_geom.zw;
+        frag_color = vec4(pack16(a.x), pack16(a.y));
+    } else if (sel < 2.5) {
+        frag_color = mf.tint;
+    } else {
+        float bridge = clamp((mf.hardSdf - mf.smoothSdf) /
+                             max(u_smoothness * 0.25, EPS), 0.0, 1.0);
+        frag_color = vec4(0.5 + 0.5 * clamp(mergedBend(p, mf), -1.0, 1.0),
+                          bridge, 1.0);
+    }
+}
+#else
 // =====================================================
 // Main
 // =====================================================
 void main() {
-    vec2 fragPx   = FlutterFragCoord().xy;
+    vec2 fragPx   = FlutterFragCoord().xy + fragOrigin();
     float invResY = 1.0 / u_resolution.y;
     vec2 uvNorm   = fragPx * invResY;
 
@@ -650,30 +1077,48 @@ void main() {
     // Fast path: one per-lens pass yields the smooth union, the hard min and
     // the anchor together (see evaluateMerged). Bit-identical to the
     // separate-pass branch below for this config.
-    MergedField mf      = evaluateMerged(fragPx);
-#if METABALL_GRAD_ANALYTIC
-    // Skia: build ShapeData from the merged ANALYTIC gradient (no dFdx). The
-    // gradient is a blend of unit per-lens gradients, so |grad| <= 1 — dividing
-    // by it inflates orthoDist at the neck exactly like a true distance field.
+    MergedField mf;
     ShapeData shapeData;
-    shapeData.sdf       = mf.smoothSdf;
-    shapeData.grad      = mf.grad;
-    float gLen          = max(length(mf.grad), EPS);
-    shapeData.normal    = mf.grad / gLen;
-    shapeData.orthoDist = mf.smoothSdf / gLen;
+    float rimWrap;
+    vec2 anchorPx;
+    vec4 lensTint;
+    float memberOpacity;
+    vec2 bend;
+    if (u_geom.x > 0.0) {
+        // Baked: the field, anchor, colour and bend read back, no member walked.
+        readBake(fragPx, shapeData, anchorPx);
+        vec2 uv = glassRenderTextureUv((fragPx - u_geomB.xy) / u_geom.zw);
+        vec4 b = texture(u_geomBend, uv);
+        bend = 2.0 * b.xy - 1.0;
+        if (length(bend) < 0.02) bend = vec2(0.0);
+        rimWrap = b.z * METABALL_RIM_WRAP;
+        lensTint = u_geom.y > 0.5 ? u_lensTint0 : texture(u_geomTint, uv);
+        // Only a group whose members share one opacity is baked.
+        memberOpacity = u_lensMeta0.w;
+    } else {
+        mf = evaluateMerged(fragPx);
+#if METABALL_GRAD_ANALYTIC
+        // Skia: ShapeData from the merged ANALYTIC gradient (no dFdx); |grad|
+        // <= 1, so dividing inflates orthoDist at the neck like a true SDF.
+        shapeData.sdf       = mf.smoothSdf;
+        shapeData.grad      = mf.grad;
+        float gLen          = max(length(mf.grad), EPS);
+        shapeData.normal    = mf.grad / gLen;
+        shapeData.orthoDist = mf.smoothSdf / gLen;
 #else
-    ShapeData shapeData = shapeFrom1Tap(mf.smoothSdf);
+        shapeData = shapeFrom1Tap(mf.smoothSdf);
 #endif
+        // Rim wrap only at the blend neck; 0 on isolated lenses.
+        float bridge = mf.hardSdf - mf.smoothSdf;                    // >= 0
+        rimWrap = clamp(bridge / max(u_smoothness * 0.25, EPS), 0.0, 1.0)
+                  * METABALL_RIM_WRAP;
+        anchorPx = mf.anchor;
+        lensTint = mf.tint;
+        memberOpacity = mf.opacity;
+        bend     = mf.bend;
+    }
     float shapeDistPx   = shapeData.orthoDist;
     float shapeMask     = computeShapeMask(shapeDistPx);
-
-    // Rim wrap only at the blend neck; 0 on isolated lenses (== bridgeWrap,
-    // reusing the hard min we already have).
-    float bridge  = mf.hardSdf - mf.smoothSdf;                       // >= 0
-    float rimWrap = clamp(bridge / max(u_smoothness * 0.25, EPS), 0.0, 1.0)
-                    * METABALL_RIM_WRAP;
-
-    vec2 anchorPx   = mf.anchor;
     vec2 anchorNorm = anchorPx * invResY;
 #else
     ShapeData shapeData = evaluateField(fragPx);
@@ -683,83 +1128,120 @@ void main() {
     // Rim wrap only at the blend neck; 0 on isolated lenses.
     float rimWrap = bridgeWrap(fragPx, shapeData.sdf);
 
-    vec2 anchorPx   = anchorFor(fragPx);
+    vec4 lensTint;
+    float refrDepth;
+    float memberOpacity;
+    vec2 anchorPx   = anchorFor(fragPx, lensTint, refrDepth, memberOpacity);
     vec2 anchorNorm = anchorPx * invResY;
+    // The experiment paths keep the shape's own normal.
+    vec2 bend       = vec2(0.0);
 #endif
 
+    // The group's opacity over the members' own.
+    float glassOpacity = u_glassOpacity * memberOpacity;
+
+    // Past the AA ramp the glass and its rim are exactly transparent: the
+    // gaps between members skip the sample and the rim.
+    if (shapeMask <= 0.0) {
+        frag_color = vec4(0.0);
+        return;
+    }
+
     float distAbsPx = abs(shapeDistPx);
-    float zoneLimit = u_distortionThicknessPx;
+    float zoneLimit = u_refractionWidthPx;
     float zoneMask  = step(distAbsPx, zoneLimit);
 
     vec2 magPx = applyLensMagnification(fragPx, anchorPx, u_magnification);
 
+#ifdef LIQUID_GLASS_DESKTOP
+    // Outside the band: the straight magnified sample, no dispersion. One sample and
+    // one border call serve both sides, so each is compiled once.
+    vec2 samplePx = magPx;
+    float dispersionShift = 0.0;
+    bool drawBase = true;
+    if (zoneMask >= 0.5) {
+        float zoneT = 1.0 - clamp(distAbsPx / max(zoneLimit, EPS), 0.0, 1.0);
+
+        vec2 refrPx;
+        refrPx = computeRefractedPosition(
+            magPx, bendNormal(bend, shapeData.normal), shapeData.sdf,
+            u_refractionWidthPx, u_refractionIndex,
+            REFRACTION_DEPTH_LOGICAL_PX * max(u_shapeAaPx, 1.0), zoneT
+        );
+        samplePx = refrPx;
+        dispersionShift = u_dispersion * zoneT;
+    }
+
+    vec3 preTintCol = vec3(0.0);
+    vec4 base = vec4(0.0);
+    if (drawBase) {
+        base = finalSample(samplePx, shapeMask, dispersionShift, lensTint, preTintCol);
+    }
+
+    vec4 borderPremul = getBorder(
+        shapeData.orthoDist, shapeData.grad,
+        rimTint, u_borderAlpha,
+        preTintCol,
+        u_borderWidth, u_borderSharpness, u_specular, u_specularColor,
+        u_glowThickness, u_glow, u_glowColor,
+        u_specular2, u_specular2Intensity, u_specular2Color,
+        u_lightOpposite.xyz,
+        u_shapeAaPx, u_rimDarkFade,
+        rimWrap
+    );
+
+    frag_color = overlayPremul(base, borderPremul) * glassOpacity;
+#else
     if (zoneMask < 0.5) {
         // Outside the distortion band — straight magnified sample + border.
         vec3 preTintCol = vec3(0.0);
-        vec4 base = (u_enableBackgroundTransparency > 0.5)
-            ? vec4(0.0)
-            : finalSample(magPx, shapeMask, 0.0, preTintCol);
+        vec4 base = finalSample(magPx, shapeMask, 0.0, lensTint, preTintCol);
 
-        vec4 borderPremul = getSweepBorder(
-            uvNorm, anchorNorm, shapeData.orthoDist, shapeData.grad,
-            u_borderWidth, u_borderSoftness, u_borderColor,
-            u_lightColor, u_shadowColor,
-            u_lightIntensity, u_borderAlpha, u_lightDirection,
-            u_oneSideLightIntensity, u_lightMode,
-            preTintCol, u_ambientIntensity,
-            u_doubleSideLightIntensity,
-            u_borderSaturation, u_borderSolidity, u_lightSpread, u_borderMode,
+        vec4 borderPremul = getBorder(
+            shapeData.orthoDist, shapeData.grad,
+            rimTint, u_borderAlpha,
+            preTintCol,
+            u_borderWidth, u_borderSharpness, u_specular, u_specularColor,
+            u_glowThickness, u_glow, u_glowColor,
+            u_specular2, u_specular2Intensity, u_specular2Color,
+            u_lightOpposite.xyz,
+            u_shapeAaPx, u_rimDarkFade,
             rimWrap
         );
 
-        frag_color = overlayPremul(base, borderPremul, u_borderMode);
+        frag_color = overlayPremul(base, borderPremul) * glassOpacity;
         return;
     }
 
     float zoneT = 1.0 - clamp(distAbsPx / max(zoneLimit, EPS), 0.0, 1.0);
+#if METABALL_FUSED_PATH
+    if (u_geom.x <= 0.0) bend = mergedBend(fragPx, mf);
+#endif
 
     vec2 refrPx;
-    if (u_refractionType == REFRACTION_OPTICAL) {
-        vec2 opticalNormal = shapeData.normal;
-        if (u_refractionMode == REFRACTION_RADIAL) {
-            vec2 radial = magPx - anchorPx;
-            float radialLength = length(radial);
-            if (radialLength > EPS) opticalNormal = radial / radialLength;
-        }
-        refrPx = computeRefractedPosition(
-            magPx, opticalNormal, shapeData.sdf,
-            u_distortionThicknessPx, u_refractionIndex, u_distortion, zoneT
-        );
-    } else if (u_refractionMode == REFRACTION_SHAPE) {
-        float distortionFactor = computeDistortionFactor(u_distortion, zoneT);
-        refrPx = computeShapeRefraction(
-            magPx, shapeData.normal, shapeData.sdf,
-            u_distortionThicknessPx, distortionFactor,
-            u_magnification, u_diagonalFlip, zoneT
-        );
-    } else {
-        float distortionFactor = computeDistortionFactor(u_distortion, zoneT);
-        refrPx = refractFromAnchorPx(
-            magPx, anchorPx, distortionFactor,
-            u_magnification, u_diagonalFlip, zoneT
-        );
-    }
+    refrPx = computeRefractedPosition(
+        magPx, bendNormal(bend, shapeData.normal), shapeData.sdf,
+        u_refractionWidthPx, u_refractionIndex,
+            REFRACTION_DEPTH_LOGICAL_PX * max(u_shapeAaPx, 1.0), zoneT
+    );
 
     vec3 preTintCol2 = vec3(0.0);
-    float caShift = u_chromaticAberration * zoneT;
-    vec4 base = finalSample(refrPx, shapeMask, caShift, preTintCol2);
+    float dispersionShift = u_dispersion * zoneT;
+    vec4 base = finalSample(refrPx, shapeMask, dispersionShift, lensTint, preTintCol2);
 
-    vec4 borderPremul = getSweepBorder(
-        uvNorm, anchorNorm, shapeData.orthoDist, shapeData.grad,
-        u_borderWidth, u_borderSoftness, u_borderColor,
-        u_lightColor, u_shadowColor,
-        u_lightIntensity, u_borderAlpha, u_lightDirection,
-        u_oneSideLightIntensity, u_lightMode,
-        preTintCol2, u_ambientIntensity,
-        u_doubleSideLightIntensity,
-        u_borderSaturation, u_borderSolidity, u_lightSpread, u_borderMode,
+    vec4 borderPremul = getBorder(
+        shapeData.orthoDist, shapeData.grad,
+        rimTint, u_borderAlpha,
+        preTintCol2,
+        u_borderWidth, u_borderSharpness, u_specular, u_specularColor,
+        u_glowThickness, u_glow, u_glowColor,
+        u_specular2, u_specular2Intensity, u_specular2Color,
+        u_lightOpposite.xyz,
+        u_shapeAaPx, u_rimDarkFade,
         rimWrap
     );
 
-    frag_color = overlayPremul(base, borderPremul, u_borderMode);
+    frag_color = overlayPremul(base, borderPremul) * glassOpacity;
+#endif
 }
+#endif

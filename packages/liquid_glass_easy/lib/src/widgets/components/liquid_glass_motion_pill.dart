@@ -1,16 +1,14 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../lens/liquid_glass_lens.dart';
 import '../lens/liquid_glass_lens_scope.dart';
-import '../liquid_glass_config.dart'
-    show LiquidGlassAppearance, LiquidGlassRefraction;
+import '../lens/render_liquid_glass_lens.dart' show LiquidGlassShaderClip;
 import '../liquid_glass_style.dart';
-import '../utils/liquid_glass_blur.dart';
-import '../utils/liquid_glass_border_mode.dart' show OpticalBorder;
+import '../utils/liquid_glass_light.dart';
 import '../utils/liquid_glass_flex.dart' show LiquidGlassFlexDeform;
 import '../utils/liquid_glass_spring.dart' show liquidGlassSpringStep;
 import '../utils/liquid_glass_lens_motion.dart';
@@ -104,7 +102,7 @@ class LiquidGlassMotionPill extends StatefulWidget {
   /// the rim and pools underneath.
   ///
   /// Normally left `null`: the shadow travels with the rest of the look,
-  /// in `style.appearance.shadow`, and this is the override for a caller
+  /// in `style.shadow`, and this is the override for a caller
   /// that has to state it apart from the style. `null` on both draws
   /// none.
   ///
@@ -112,8 +110,8 @@ class LiquidGlassMotionPill extends StatefulWidget {
   /// half that falls BELOW the pill survives instead of being clipped
   /// away; the pill also hands it the current outline stretch so the ring
   /// tracks an elliptical cap while the glass is squashed. That wrap is
-  /// why the style's shadow is lifted out of the appearance before the
-  /// lens sees it — see [_resolveStyle]. See [LiquidGlassShadow].
+  /// why the style's shadow is lifted out of the style before the
+  /// lens sees it. See [LiquidGlassShadow].
   ///
   /// It paints behind the glass, so an opaque [cover] at rest covers the
   /// shadow along with the glass beneath it.
@@ -165,6 +163,12 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
   /// Last reported glass visibility, so the callback fires on the edges
   /// only. The cover is fully opaque at morph 0 and nowhere above it.
   bool _glassVisible = false;
+
+  /// Which glass path the host's view runs, read in build. On Skia the
+  /// contract-back stops dead at rest: the cover is opaque there, and the
+  /// spring's dip under it only kept the glass on, breathing, for most of
+  /// a second.
+  bool _impellerGlass = true;
 
   late final LiquidGlassLensMotion _motion =
       LiquidGlassLensMotion(spec: widget.motion);
@@ -226,12 +230,17 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
       vel: _morphVel,
       target: target,
       dt: dt,
-      stiffness: widget.active ? widget.expandStiffness : widget.contractStiffness,
+      stiffness:
+          widget.active ? widget.expandStiffness : widget.contractStiffness,
       damping: widget.active ? widget.expandDamping : widget.contractDamping,
     );
     _morph = m;
     _morphVel = mv;
-    if ((_morph - target).abs() < 0.001 && _morphVel.abs() < 0.01) {
+    if (!_impellerGlass && !widget.active && _morph <= 0) {
+      // Skia: covered is covered. The undershoot below rest is dropped.
+      _morph = 0;
+      _morphVel = 0;
+    } else if ((_morph - target).abs() < 0.001 && _morphVel.abs() < 0.01) {
       _morph = target;
       _morphVel = 0;
     } else {
@@ -250,8 +259,7 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
     // the model (drags AND glides), so a glide's launch stretches and
     // its arrival squashes.
     if (_motion.isTracking) {
-      _motion.track(widget.center,
-          now: elapsed.inMicroseconds / 1e6, dt: dt);
+      _motion.track(widget.center, now: elapsed.inMicroseconds / 1e6, dt: dt);
       busy = true;
     }
 
@@ -282,11 +290,21 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
 
     final Widget? cover = widget.cover;
 
+    final LiquidGlassLensScope? scope = LiquidGlassLensScope.maybeOf(context);
+    _impellerGlass = (scope?.useImpellerBackdrop ?? true) &&
+        ui.ImageFilter.isShaderFilterSupported;
+
     final LiquidGlassStyle style = _resolveStyle(morphH, scaleX);
 
     Widget pill = LiquidGlassLens(
       style: style,
       honorBackdropAlpha: widget.honorBackdropAlpha,
+      // Off at rest: the cover is opaque there and the glass under it
+      // would only cost its backdrop pass. Same edge the host is told.
+      visibility: _morph != 0,
+      // The 4.1.0 clip, like the tab bar's pills: a padded rect on the
+      // pixel grid, whose rounding never re-frames the content in flight.
+      shaderClip: LiquidGlassShaderClip.snapped,
       restSize: Size(morphW, morphH),
       deform: LiquidGlassFlexDeform(
         left: (pillW - morphW) / 2,
@@ -302,22 +320,18 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
     );
 
     // The cover is the pill's own face at rest, so it has to hide the
-    // glass completely. On the Impeller backdrop path the shader draws
-    // its edge-AA ramp half a logical px PAST the outline (the lens's
-    // layer clip no longer trims it), so the cover reaches the same
-    // distance and the two silhouettes coincide; the Skia path still
-    // trims the glass at the outline with a canvas clip, so there the
-    // cover stays on it. That reach is why the cover is a layer of its
-    // own above the lens rather than its child: the lens clips a child
-    // to its box.
+    // glass completely. On the Impeller backdrop path the snapped clip
+    // leaves the shader's edge-AA ramp half a logical px PAST the outline,
+    // so the cover reaches the same distance and the two silhouettes
+    // coincide. The Skia path trims the glass at the outline with a canvas
+    // clip, but two anti-aliased edges on one outline never add up to full
+    // coverage, and the refracted rim showed through the seam while the
+    // cover faded in — so it reaches the same half px there. It is a layer
+    // of its own above the lens rather than its child: the lens clips a
+    // child to its box, and the lens can be switched off under it at rest.
     Widget? coverLayer;
     if (cover != null) {
-      final LiquidGlassLensScope? scope =
-          LiquidGlassLensScope.maybeOf(context);
-      final bool impellerGlass =
-          (scope?.useImpellerBackdrop ?? true) &&
-              ui.ImageFilter.isShaderFilterSupported;
-      final double outset = impellerGlass ? 0.5 : 0.0;
+      const double outset = 0.5;
       final LiquidGlassShape shape = style.shape!;
       coverLayer = Positioned(
         left: deformedTopLeft.dx - outset,
@@ -366,6 +380,7 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
         scale: Offset(scaleX, scaleY),
         inset: shadow.inset,
         visible: shadow.visible,
+        insideGlass: shadow.insideGlass,
         child: pill,
       );
     }
@@ -394,18 +409,7 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
   LiquidGlassStyle _resolveStyle(double morphH, double stretchX) {
     final LiquidGlassStyle base = widget.style ?? _defaultStyle;
     final LiquidGlassShape shape = base.shape ??
-        LiquidGlassShape(
-          cornerStyle: LiquidGlassCornerStyle.roundedRectangle,
-          cornerRadius: morphH / 2,
-          borderWidth: 0.6,
-          lightIntensity: 1.3,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.4,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.5,
-          ),
-        );
+        LiquidGlassShape.roundedRectangle(cornerRadius: morphH / 2);
     final double bandScale =
         (morphH / widget.activeSize.height).clamp(0.0, 1.0);
     // The band lives in REST space, so the outline stretch multiplies
@@ -414,32 +418,26 @@ class _LiquidGlassMotionPillState extends State<LiquidGlassMotionPill>
     final double comp = stretchX > 0 ? 1.0 / stretchX : 1.0;
     return LiquidGlassStyle(
       shape: shape,
-      // Everything the appearance carries EXCEPT its shadow: that one is
-      // pulled out and wrapped around the lens in build(), so leaving it
-      // here would draw the ring a second time — clipped to the outline,
-      // and without the stretch that keeps it on the rim.
-      appearance: LiquidGlassAppearance(
-        saturation: base.appearance.saturation,
-        blur: base.appearance.blur,
-        color: base.appearance.color,
-        enableInnerRadiusTransparent:
-            base.appearance.enableInnerRadiusTransparent,
-      ),
-      refraction: base.refraction.copyWith(
-        distortionWidth: base.refraction.distortionWidth * bandScale * comp,
-      ),
+      // A thin bright rim unless the caller's style names its own lights.
+      specular: base.specular ??
+          const LiquidGlassLight.specular(),
+      glow: base.glow,
+      saturation: base.saturation,
+      blur: base.blur,
+      color: base.color,
+      refractionIndex: base.refractionIndex,
+      refractionWidth: base.refractionWidth * bandScale * comp,
+      magnification: base.magnification,
+      dispersion: base.dispersion,
+      liteGlass: base.liteGlass,
     );
   }
 
   /// The tuned default glass carried over from the stretch slider.
   static const LiquidGlassStyle _defaultStyle = LiquidGlassStyle(
-    appearance: LiquidGlassAppearance(
-      color: Color(0x1CFFFFFF),
-      blur: LiquidGlassBlur(sigmaX: 1.5, sigmaY: 1.5),
-    ),
-    refraction: LiquidGlassRefraction(
-      distortion: 0.12,
-      distortionWidth: 18,
-    ),
+    color: Color(0x1CFFFFFF),
+    blur: 1.5,
+    refractionIndex: 1.021,
+    refractionWidth: 18,
   );
 }

@@ -1,5 +1,5 @@
 import 'dart:ui' as ui;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../liquid_glass_config.dart';
 import '../painters/liquid_glass_painter.dart';
@@ -110,8 +110,7 @@ class SkiaLiquidGlassLens extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool useBlur = config.effectiveAppearance.blur.sigmaX > 0 ||
-        config.effectiveAppearance.blur.sigmaY > 0;
+    final bool useBlur = config.effectiveAppearance.blur > 0;
 
     // `config` already carries the deformed size; shifting the lens origin
     // here keeps the shader, blur, rim and content on one deformed rect.
@@ -131,8 +130,7 @@ class SkiaLiquidGlassLens extends StatelessWidget {
                   ? LiquidGlassPainter(
                       // Shape evaluated at REST size; the deformation stretches
                       // the whole outline, not just the box around it.
-                      shapeScale:
-                          flexDeform.scaleFrom(flexRestSize),
+                      shapeScale: flexDeform.scaleFrom(flexRestSize),
                       dragOffset: lensPosition,
                       position: config.geometry.position,
                       lensWidth: config.geometry.width,
@@ -140,16 +138,12 @@ class SkiaLiquidGlassLens extends StatelessWidget {
                       magnification: (animValue) +
                           (config.effectiveRefraction.magnification *
                               (1 - animValue)),
-                      distortion:
-                          config.effectiveRefraction.effectiveDistortion,
-                      distortionWidth:
-                          (config.effectiveRefraction.effectiveDistortionWidth -
+                      refractionIndex:
+                          config.effectiveRefraction.refractionIndex,
+                      refractionWidth:
+                          (config.effectiveRefraction.refractionWidth -
                               animValue *
-                                  config.effectiveRefraction
-                                      .effectiveDistortionWidth),
-                      diagonalFlip: config.effectiveRefraction.diagonalFlip,
-                      enableInnerRadiusTransparent: config
-                          .effectiveAppearance.enableInnerRadiusTransparent,
+                                  config.effectiveRefraction.refractionWidth),
                       draggable: config.behavior.draggable,
                       parentSize: parentSize,
                       border: config.effectiveShape,
@@ -160,14 +154,12 @@ class SkiaLiquidGlassLens extends StatelessWidget {
                       image: image,
                       imageFallback: imageFallback,
                       borderShader: borderShader,
-                      chromaticAberration:
-                          config.effectiveRefraction.chromaticAberration *
+                      dispersion:
+                          config.effectiveRefraction.dispersion *
                               (1 - animValue),
                       saturation: (animValue) +
                           (config.effectiveAppearance.saturation *
                               (1 - animValue)),
-                      refractionMode: config.effectiveRefraction.refractionMode,
-                      refractionType: config.effectiveRefraction.refractionType,
                       imageOffset: imageRegion?.topLeft,
                       imageSize: imageRegion?.size,
                       honorBackdropAlpha: honorBackdropAlpha,
@@ -192,10 +184,8 @@ class SkiaLiquidGlassLens extends StatelessWidget {
               shapeScale: flexDeform.clipScaleFrom(flexRestSize),
               child: BackdropFilter(
                 filter: ui.ImageFilter.blur(
-                  sigmaX:
-                      config.effectiveAppearance.blur.sigmaX * (1 - animValue),
-                  sigmaY:
-                      config.effectiveAppearance.blur.sigmaY * (1 - animValue),
+                  sigmaX: config.effectiveAppearance.blur * (1 - animValue),
+                  sigmaY: config.effectiveAppearance.blur * (1 - animValue),
                 ),
                 child: Container(),
               ),
@@ -219,23 +209,17 @@ class SkiaLiquidGlassLens extends StatelessWidget {
                 magnification: (animValue) +
                     (config.effectiveRefraction.magnification *
                         (1 - animValue)),
-                distortion: config.effectiveRefraction.effectiveDistortion,
-                distortionWidth: (config
-                        .effectiveRefraction.effectiveDistortionWidth -
-                    animValue *
-                        config.effectiveRefraction.effectiveDistortionWidth),
-                diagonalFlip: config.effectiveRefraction.diagonalFlip,
-                enableInnerRadiusTransparent:
-                    config.effectiveAppearance.enableInnerRadiusTransparent,
-                chromaticAberration:
-                    config.effectiveRefraction.chromaticAberration *
+                refractionIndex: config.effectiveRefraction.refractionIndex,
+                refractionWidth: (config.effectiveRefraction.refractionWidth -
+                    animValue * config.effectiveRefraction.refractionWidth),
+                dispersion:
+                    config.effectiveRefraction.dispersion *
                         (1 - animValue),
                 saturation: (animValue) +
                     (config.effectiveAppearance.saturation * (1 - animValue)),
-                refractionMode: config.effectiveRefraction.refractionMode,
-                refractionType: config.effectiveRefraction.refractionType,
                 border: config.effectiveShape,
                 borderAlpha: (1 - animValue),
+                lensColor: config.effectiveAppearance.color,
                 image: image,
                 imageFallback: imageFallback,
                 imageOffset: imageRegion?.topLeft,
@@ -253,10 +237,8 @@ class SkiaLiquidGlassLens extends StatelessWidget {
             return Positioned(
               left: origin.dx,
               top: origin.dy,
-              width:
-                  config.geometry.width - config.effectiveShape.borderWidth / 2,
-              height: config.geometry.height -
-                  config.effectiveShape.borderWidth / 2,
+              width: config.geometry.width,
+              height: config.geometry.height,
               child: _wrapFlex(
                 GestureDetector(
                   behavior: HitTestBehavior
@@ -268,8 +250,7 @@ class SkiaLiquidGlassLens extends StatelessWidget {
                       : null,
                   child: liquidGlassClip(
                     shape: config.effectiveShape,
-                    shapeScale:
-                        flexDeform.clipScaleFrom(flexRestSize),
+                    shapeScale: flexDeform.clipScaleFrom(flexRestSize),
                     // Clip at the deformed bounds, scale the content inside:
                     // the child stretches as pixels (never re-flows) and
                     // still cannot spill past the glass edge.

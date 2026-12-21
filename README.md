@@ -22,9 +22,10 @@
 
 ## 技术栈
 
-- Flutter 3.47.9 / Dart 3.13 / Impeller
+- Flutter 3.50.3 / Dart 3.14.3 / Impeller
+- Gradle 9.9.1 / AGP 9.5.1 / Kotlin 2.4.21 / compileSdk 37（JDK 17）
 - material_ui / cupertino_ui
-- Riverpod / Dio / liquid_glass_easy
+- Riverpod / Dio / liquid_glass_easy 5.2.0（vendored 于 packages/liquid_glass_easy）
 
 ## 构建
 
@@ -33,7 +34,7 @@
 ./build_apk.ps1
 ```
 
-构建环境：Flutter 3.47.9、JDK 17+、Android SDK 36。
+需要 Flutter 3.50.3（Dart 3.14.3）与 Android SDK 37（JDK 17+），Gradle Wrapper 会自动下载 Gradle 9.9.1。
 
 iOS 使用 GitHub Actions 云构建，产物为未签名 IPA。
 

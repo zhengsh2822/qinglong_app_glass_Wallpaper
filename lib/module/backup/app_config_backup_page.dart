@@ -126,9 +126,12 @@ class _AppConfigBackupPageState extends ConsumerState<AppConfigBackupPage>
         // 非 Android 平台兜底：写入临时文件后走分享面板
         final file = await AppConfigBackup.writeTempFile(bytes, name);
         if (!mounted) return;
-        await Share.shareXFiles([
-          XFile(file.path, mimeType: "application/octet-stream"),
-        ], text: "青龙客户端 App 配置备份（加密）");
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path, mimeType: "application/octet-stream")],
+            text: "青龙客户端 App 配置备份（加密）",
+          ),
+        );
       } else if (status == "error") {
         "导出失败，请重试".toast();
       }

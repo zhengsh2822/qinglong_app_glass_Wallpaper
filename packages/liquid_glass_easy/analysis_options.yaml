@@ -1,4 +1,19 @@
+analyzer:
+  exclude:
+    - build/**
+  # 第三方 vendored 源码（5.2.0 上游 + 本项目定制）保持上游写法：Flutter 3.47+
+  # 对 package:flutter/material.dart 的弃用提示不计入主工程门禁（与旧内置版
+  # 将 vendored 组件库 lint 排除出主工程一致）。仅忽略信息级弃用提示，
+  # 真实编译错误/警告不屏蔽。
+  errors:
+    deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # 第三方 vendored 源码仅参与编译、保持上游写法；新 Dart SDK 对包内
+    # 构造赋值报 prefer_initializing_formals（风格类 lint），不计入门禁
+    prefer_initializing_formals: false
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options

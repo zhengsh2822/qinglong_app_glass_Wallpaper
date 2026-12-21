@@ -1,10 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../lens/liquid_glass_lens.dart';
 import '../liquid_glass_config.dart';
 import '../liquid_glass_style.dart';
-import '../utils/liquid_glass_blur.dart';
-import '../utils/liquid_glass_border_mode.dart';
+import '../utils/liquid_glass_light.dart';
 import '../utils/liquid_glass_shape.dart';
 
 /// A segmented control rendered on top of liquid glass.
@@ -99,39 +98,30 @@ class LiquidGlassSegmentedControl extends StatelessWidget {
   /// Font size of segment labels.
   final double fontSize;
 
-  static const LiquidGlassAppearance _defaultAppearance =
-      LiquidGlassAppearance(
+  static const LiquidGlassAppearance _defaultAppearance = LiquidGlassAppearance(
     color: Color(0x14FFFFFF), // white, alpha 20
-    blur: LiquidGlassBlur(sigmaX: 3, sigmaY: 3),
+    blur: 2,
   );
 
-  static const LiquidGlassRefraction _defaultRefraction =
-      LiquidGlassRefraction(
-    distortion: 0.06,
-    distortionWidth: 22,
-    chromaticAberration: 0.002,
+  static const LiquidGlassRefraction _defaultRefraction = LiquidGlassRefraction(
+    refractionIndex: 1.1,
+    refractionWidth: 12,
   );
 
   @override
   Widget build(BuildContext context) {
     final LiquidGlassShape effectiveShape = shape ??
-        LiquidGlassShape.roundedRectangle(
+        LiquidGlassLitShape(
+          cornerStyle: LiquidGlassCornerStyle.roundedRectangle,
           cornerRadius: height / 2,
-          borderWidth: 1.0,
-          lightIntensity: 1.0,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.1,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.25,
-          ),
+          specular: const LiquidGlassLight.specular(),
         );
 
     return SizedBox(
       width: width,
       height: height,
       child: LiquidGlassLens(
-        style: LiquidGlassStyle(
+        style: LiquidGlassStyle.groups(
           shape: effectiveShape,
           appearance: appearance,
           refraction: refraction,

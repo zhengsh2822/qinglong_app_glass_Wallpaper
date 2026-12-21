@@ -1,14 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
+import '../lens/liquid_glass_batch.dart';
 import '../lens/liquid_glass_lens.dart';
 import '../liquid_glass_config.dart';
 import '../liquid_glass_style.dart';
-import '../utils/liquid_glass_blur.dart';
-import '../utils/liquid_glass_border_mode.dart';
+import '../utils/liquid_glass_light.dart';
 import '../utils/liquid_glass_shape.dart';
+import 'liquid_glass_shadow.dart';
 
 /// **Label** group for [LiquidGlassSegmented]: how each segment's text
 /// renders in selected / unselected state. Mirrors
@@ -100,7 +101,7 @@ class LiquidGlassSegmentedPillStyle {
   final LiquidGlassStyle? glassStyle;
 
   /// The **rest pill**'s look — the non-refracting tinted highlight. Its
-  /// `appearance.color` is the fill and its `shape` the corners (falls
+  /// `color` is the fill and its `shape` the corners (falls
   /// back to a height-tracking capsule). This is what's drawn when [glass]
   /// is `false`; with [glass] `true` it is unused.
   final LiquidGlassStyle? restStyle;
@@ -141,29 +142,36 @@ class LiquidGlassSegmentedPillStyle {
   /// tint over a tight refraction band and a bright optical rim.
   LiquidGlassStyle resolveGlass(double radius) {
     final g = glassStyle;
-    return LiquidGlassStyle(
-      shape: g?.shape ?? _capsule(radius, solidity: 0.5, light: 1.3, sat: 1.4),
+    return LiquidGlassStyle.groups(
+      shape: g?.shape ?? _capsule(radius, sat: 1.4),
+      specular: g?.specular,
+      glow: g?.glow,
+      secondSpecular: g?.secondSpecular,
       appearance: g?.appearance ??
           const LiquidGlassAppearance(
             color: Color(0x1CFFFFFF), // white, alpha 28
-            blur: LiquidGlassBlur(sigmaX: 1.5, sigmaY: 1.5),
+            blur: 1.5,
           ),
       refraction: g?.refraction ??
           const LiquidGlassRefraction(
-            distortion: 0.06,
-            distortionWidth: 10,
-            chromaticAberration: 0.002,
+            refractionIndex: 1.025,
+            refractionWidth: 10,
           ),
+      liteGlass: g?.liteGlass ?? false,
     );
   }
 
   /// The rest pill's resolved fill + corners for a pill of [radius].
   LiquidGlassStyle resolveRest(double radius) {
     final r = restStyle;
-    return LiquidGlassStyle(
-      shape: r?.shape ?? _capsule(radius, solidity: 0, light: 1, sat: 1),
+    return LiquidGlassStyle.groups(
+      shape: r?.shape ?? _capsule(radius, sat: 1),
+      specular: r?.specular,
+      glow: r?.glow,
+      secondSpecular: r?.secondSpecular,
       appearance: r?.appearance ??
-          const LiquidGlassAppearance(color: Color(0x3CFFFFFF)), // white, a60
+          const LiquidGlassAppearance(color: Color(0x3CFFFFFF), blur: 0), // white, a60
+      liteGlass: r?.liteGlass ?? false,
     );
   }
 }
@@ -412,8 +420,14 @@ class _LiquidGlassSegmentedState extends State<LiquidGlassSegmented>
             top: pillTop,
             width: pillW,
             height: pillH,
-            child: LiquidGlassLens(
-              style: _fadeStyle(pill.resolveGlass(pillH / 2), glassOpacity),
+            // Its own read, never a batch's: the pill refracts the capsule
+            // under it, and a batch's shared copy is taken before the
+            // capsule has painted.
+            child: LiquidGlassBatch.exclude(
+              child: LiquidGlassLens(
+                style:
+                    _fadeStyle(pill.resolveGlass(pillH / 2), glassOpacity),
+              ),
             ),
           ),
 
@@ -473,16 +487,11 @@ class _LiquidGlassSegmentedState extends State<LiquidGlassSegmented>
   /// The capsule look — the tuned default overlaid by [widget.style].
   LiquidGlassStyle _capsuleStyle() {
     final base = LiquidGlassStyle(
-      shape: _capsule(widget.height / 2, solidity: 0.25, light: 1, sat: 1.1),
-      appearance: const LiquidGlassAppearance(
-        color: Color(0x14FFFFFF), // white, alpha 20
-        blur: LiquidGlassBlur(sigmaX: 2, sigmaY: 2),
-      ),
-      refraction: const LiquidGlassRefraction(
-        distortion: 0.06,
-        distortionWidth: 22,
-        chromaticAberration: 0.002,
-      ),
+      shape: _capsule(widget.height / 2, sat: 1.1),
+      color: Color(0x14FFFFFF),
+      blur: 2,
+      refractionIndex: 1.1,
+      refractionWidth: 12,
     );
     return base.merge(widget.style);
   }
@@ -494,35 +503,29 @@ class _LiquidGlassSegmentedState extends State<LiquidGlassSegmented>
   /// lens's backdrop sampling intact on Impeller.
   LiquidGlassStyle _fadeStyle(LiquidGlassStyle style, double f) {
     if (f >= 0.999) return style;
-    final shape = style.shape;
-    final color = style.appearance.color;
-    final blur = style.appearance.blur;
-    final refractionType = style.refraction.refractionType;
+    // The lights as the style resolves them, so a fallback shape's own
+    // rim fades too.
+    final LiquidGlassShape? shape = style.shape;
+    final LiquidGlassLitShape? lit = shape == null ? null : style.litShape();
+    final LiquidGlassLight? specular = lit?.specular ?? style.specular;
+    final LiquidGlassLight? glow = lit?.glow ?? style.glow;
+    final color = style.color;
     return LiquidGlassStyle(
-      shape: shape == null
-          ? null
-          : LiquidGlassShape(
-              cornerStyle: shape.cornerStyle,
-              cornerRadius: shape.cornerRadius,
-              clipQuality: shape.clipQuality,
-              borderWidth: shape.borderWidth * f,
-              borderColor: shape.borderColor,
-              lightIntensity: shape.lightIntensity * f,
-              lightColor: shape.lightColor,
-              lightDirection: shape.lightDirection,
-              lightMode: shape.lightMode,
-              borderType: shape.borderType,
-            ),
-      appearance: style.appearance.copyWith(
-        color: color.withValues(alpha: color.a * f),
-        blur: LiquidGlassBlur(sigmaX: blur.sigmaX * f, sigmaY: blur.sigmaY * f),
+      shape: lit?.outline,
+      specular: specular?.copyWith(
+        thickness: specular.thickness * f,
+        intensity: specular.intensity * f,
       ),
-      refraction: style.refraction.copyWith(
-        distortion:
-            refractionType == null ? style.refraction.distortion * f : null,
-        refractionType: refractionType?.withEffectFactor(f),
-        chromaticAberration: style.refraction.chromaticAberration * f,
-      ),
+      glow: glow?.copyWith(thickness: glow.thickness * f),
+      saturation: style.saturation,
+      shadow: style.shadow,
+      color: color.withValues(alpha: color.a * f),
+      blur: style.blur * f,
+      refractionIndex: 1.0 + (style.refractionIndex - 1.0) * f,
+      refractionWidth: style.refractionWidth,
+      magnification: style.magnification,
+      dispersion: style.dispersion * f,
+      liteGlass: style.liteGlass,
     );
   }
 
@@ -530,11 +533,23 @@ class _LiquidGlassSegmentedState extends State<LiquidGlassSegmented>
   Widget _tintedPill(LiquidGlassStyle rest) {
     final radius =
         rest.shape?.cornerRadius ?? (widget.height - widget.padding * 2) / 2;
+    // The rest style's shadow, as a plain box shadow: this pill is no lens.
+    final LiquidGlassShadow? shadow = rest.appearance.shadow;
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: rest.appearance.color,
           borderRadius: BorderRadius.circular(radius),
+          boxShadow: shadow == null
+              ? null
+              : [
+                  BoxShadow(
+                    color: shadow.color
+                        .withValues(alpha: shadow.color.a * shadow.opacity),
+                    blurRadius: shadow.blur,
+                    offset: shadow.offset ?? Offset.zero,
+                  ),
+                ],
         ),
       ),
     );
@@ -545,19 +560,11 @@ class _LiquidGlassSegmentedState extends State<LiquidGlassSegmented>
 /// the segmented control's capsule and its pills.
 LiquidGlassShape _capsule(
   double radius, {
-  required double solidity,
-  required double light,
   required double sat,
 }) {
-  return LiquidGlassShape.roundedRectangle(
+  return LiquidGlassLitShape(
+    cornerStyle: LiquidGlassCornerStyle.roundedRectangle,
     cornerRadius: radius,
-    borderWidth: 1,
-    lightIntensity: light,
-    lightDirection: 80,
-    borderType: OpticalBorder(
-      borderSaturation: sat,
-      ambientIntensity: 1.0,
-      borderSolidity: solidity,
-    ),
+    specular: LiquidGlassLight.specular(),
   );
 }

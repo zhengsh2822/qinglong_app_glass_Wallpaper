@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../liquid_glass_tab_item.dart' show LiquidGlassTabBarItem;
 import 'liquid_glass_nav_bar_icon_row.dart';
@@ -10,7 +10,7 @@ import 'liquid_glass_nav_bar_layout.dart';
 ///
 /// This is the **non-animated**, release-ready bottom nav shell.
 /// The selected tab is highlighted instantly (no moving glass pill,
-/// no iOS-26 "icon fills through the pill" reveal). Compose it with
+/// no "icon fills through the pill" reveal). Compose it with
 /// [buildLiquidGlassBottomNavCapsule] and, optionally,
 /// [LiquidGlassBottomNavPillStatic] for the soft selection highlight.
 ///
@@ -65,6 +65,7 @@ class LiquidGlassTabBarShell extends StatelessWidget {
                 itemCount: items.length,
                 onChanged: onChanged,
                 cellHeight: layout.cellHeight,
+                pillWidth: layout.restPillWidth,
               ),
             ),
           ),

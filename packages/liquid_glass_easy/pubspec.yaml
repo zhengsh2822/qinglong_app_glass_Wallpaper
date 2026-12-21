@@ -1,6 +1,6 @@
 name: liquid_glass_easy
-description: "A Flutter package that provides real-time liquid glass lens effects with distortion, magnification, refraction, and blur for stunning UI visuals."
-version: 4.1.1
+description: "Apple iOS Liquid Glass for Flutter: a shader lens that refracts what is behind it, with blending, morph, adaptive chrome, controls, batching and lite glass."
+version: 5.2.0
 
 homepage: https://github.com/AhmeedGamil/liquid_glass_easy
 repository: https://github.com/AhmeedGamil/liquid_glass_easy
@@ -18,14 +18,14 @@ topics:
   - flutter
 
 environment:
-  sdk: ">=3.13.0 <4.0.0"
-  flutter: ">=3.47.0"
+  sdk: ">=3.6.2 <4.0.0"
+  flutter: ">=3.3.0"
 
 dependencies:
   flutter:
     sdk: flutter
   meta: ^1.9.0
-  material_ui: ^1.12.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -39,3 +39,7 @@ flutter:
     - lib/assets/shaders/liquid_glass_border_skia.frag
     - lib/assets/shaders/metaball_glass.frag
     - lib/assets/shaders/metaball_glass_skia.frag
+    - lib/assets/shaders/liquid_glass_desktop.frag
+    - lib/assets/shaders/metaball_glass_desktop.frag
+    - lib/assets/shaders/liquid_glass_geometry.frag
+    - lib/assets/shaders/metaball_geometry.frag

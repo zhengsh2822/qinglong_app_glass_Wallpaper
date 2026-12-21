@@ -937,9 +937,12 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage>
                         child: GestureDetector(
                           onTap: () async {
                             Navigator.pop(context);
-                            await Share.shareXFiles([
-                              XFile(savePath),
-                            ], text: '青龙面板备份文件');
+                            await SharePlus.instance.share(
+                              ShareParams(
+                                files: [XFile(savePath)],
+                                text: '青龙面板备份文件',
+                              ),
+                            );
                           },
                           child: Container(
                             width: double.infinity,

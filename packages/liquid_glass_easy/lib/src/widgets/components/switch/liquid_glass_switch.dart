@@ -1,18 +1,22 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../../../controllers/liquid_glass_view_controller.dart';
+import '../../lens/liquid_glass_batch.dart';
 import '../../lens/liquid_glass_lens.dart';
-import '../../liquid_glass.dart'
-    show LiquidGlassAppearance, LiquidGlassRefraction;
+import '../../lens/liquid_glass_shape_cache.dart'
+    show LiquidGlassShapeCacheExclude;
+import '../../liquid_glass_configuration.dart' show LiquidGlassOverrideExclude;
+import '../../lens/render_liquid_glass_lens.dart' show LiquidGlassShaderClip;
 import '../../liquid_glass_style.dart';
 import '../../liquid_glass_view.dart';
-import '../../utils/liquid_glass_blur.dart' show LiquidGlassBlur;
 import '../../utils/liquid_glass_eager_pan.dart';
+import '../../utils/liquid_glass_light.dart';
 import '../../utils/liquid_glass_spring.dart' show liquidGlassSpringStep;
 import '../../utils/liquid_glass_shape.dart';
 import '../liquid_glass_morph_pill.dart';
@@ -138,7 +142,7 @@ class LiquidGlassSwitch extends StatefulWidget {
   final double? height;
 
   /// Size of the track and of the thumb that rides it. Defaults to the
-  /// iOS-26 63×28 capsule; everything else — the resting positions, the
+  /// 63×28 capsule; everything else — the resting positions, the
   /// travel, the rubber band, the capture view — is derived from it.
   /// [width] and [height] override the two same-named fields on it;
   /// everything else is only settable here.
@@ -147,12 +151,11 @@ class LiquidGlassSwitch extends StatefulWidget {
   /// Glass look of the expanded thumb, its contact shadow included;
   /// `null` keeps [defaultStyle]. To change one facet and keep the rest,
   /// compose from it:
-  /// `LiquidGlassSwitch.defaultStyle.copyWith(refraction: …)`.
+  /// `LiquidGlassSwitch.defaultStyle.copyWith(refractionIndex: …)`.
   ///
-  /// The shadow lives in `appearance.shadow` — retune it with
-  /// `defaultStyle.copyWith(appearance: defaultStyle.appearance.copyWith(
-  /// shadow: …))`, or drop it by handing over an appearance that carries
-  /// none.
+  /// The shadow lives in the style's `shadow` — retune it with
+  /// `defaultStyle.copyWith(shadow: …)`, or drop it by building a style
+  /// that names none.
   final LiquidGlassStyle? style;
 
   /// Whether to claim layout space for the thumb's swell.
@@ -190,7 +193,7 @@ class LiquidGlassSwitch extends StatefulWidget {
   /// washing over it, so the solid body, not a milky fill, is what reads
   /// as the thumb.
   ///
-  /// The blur is deliberately near-zero: at thumb size the refraction
+  /// The blur is deliberately off: at thumb size the refraction
   /// reads sharper over a photo without one.
   ///
   /// The contact shadow is tucked in (`inset: 3`), so the glass overhangs
@@ -200,22 +203,14 @@ class LiquidGlassSwitch extends StatefulWidget {
   /// as the thumb becomes a glass pill under your finger. It is painted
   /// beneath the thumb, so the glass sits over its own shadow.
   static const LiquidGlassStyle defaultStyle = LiquidGlassStyle(
-    shape: LiquidGlassShape.continuousRoundedRectangle(
-      lightDirection: 39,
-      // The rim's glint sits between gray and white rather than at pure
-      // white, which reads softer on pale backgrounds.
-      lightColor: Color(0xB2C8C8C8),
-    ),
-    appearance: LiquidGlassAppearance(
-      color: Color(0x00FFFFFF),
-      blur: LiquidGlassBlur(sigmaX: 0.5, sigmaY: 0.5),
-      shadow: LiquidGlassShadow(inset: 3),
-    ),
-    refraction: LiquidGlassRefraction(
-      distortion: 0.12,
-      distortionWidth: 13,
-      chromaticAberration: 0.002,
-    ),
+    shape: LiquidGlassShape.continuousRoundedRectangle(),
+    specular: LiquidGlassLight.specular(),
+    color: Color(0x00FFFFFF),
+    blur: 0,
+    shadow: LiquidGlassShadow(inset: 3),
+    refractionIndex: 1.03,
+    refractionWidth: 8,
+    dispersion: 1.0,
   );
 
   @override
@@ -224,16 +219,20 @@ class LiquidGlassSwitch extends StatefulWidget {
 
 /// [base] wearing [shadow] — including `null`, which `copyWith` cannot
 /// express (it reads a null argument as "keep the old one").
-LiquidGlassAppearance _withShadow(
-  LiquidGlassAppearance base,
-  LiquidGlassShadow? shadow,
-) {
-  return LiquidGlassAppearance(
+LiquidGlassStyle _withShadow(LiquidGlassStyle base, LiquidGlassShadow? shadow) {
+  return LiquidGlassStyle(
+    shape: base.shape,
+    specular: base.specular,
+    glow: base.glow,
+    refractionIndex: base.refractionIndex,
+    refractionWidth: base.refractionWidth,
+    magnification: base.magnification,
+    dispersion: base.dispersion,
     saturation: base.saturation,
     blur: base.blur,
     color: base.color,
-    enableInnerRadiusTransparent: base.enableInnerRadiusTransparent,
     shadow: shadow,
+    liteGlass: base.liteGlass,
   );
 }
 
@@ -249,7 +248,8 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
   // control's.
   static const double _expandStiffness = 826, _expandDamping = 34.5; // .4 ζ.6
   static const double _contractStiffness = 270, _contractDamping = 23; // .6 ζ.7
-  static const double _positionStiffness = 339, _positionDamping = 36.8; // .5 ζ1
+  static const double _positionStiffness = 339,
+      _positionDamping = 36.8; // .5 ζ1
 
   /// The one shape every **non-glass** surface wears: the track capsule, the
   /// shrunken copy of it behind the lens, and the solid rest pill. They are
@@ -262,6 +262,11 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
       LiquidGlassCornerStyle.roundedRectangle;
 
   final LiquidGlassViewController _viewController = LiquidGlassViewController();
+
+  /// Which glass path the view runs; it is handed no override, so this is
+  /// the engine's answer. On Skia the rest pill reaches half a px past the
+  /// glass and the contract-back stops dead at rest — see [build].
+  bool get _impellerGlass => ui.ImageFilter.isShaderFilterSupported;
 
   /// The track's own box, which finger positions are read against. Held
   /// by key because [reserveSwellRoom] puts a larger box at the root.
@@ -405,7 +410,14 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     );
     _morph = m;
     _morphVel = mv;
-    if ((_morph - _morphTarget).abs() < 0.001 && _morphVel.abs() < 0.01) {
+    if (!_impellerGlass && _morphTarget == 0 && _morph <= 0) {
+      // Skia: covered is covered. The spring's dip under rest only kept
+      // the glass on — and re-lit it, with a fresh capture, on the way
+      // back up — under a rest pill that was already opaque.
+      _morph = 0;
+      _morphVel = 0;
+    } else if ((_morph - _morphTarget).abs() < 0.001 &&
+        _morphVel.abs() < 0.01) {
       _morph = _morphTarget;
       _morphVel = 0;
     } else {
@@ -628,12 +640,21 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     final travelFraction =
         l.travel > 0 ? (_thumbCX - _minThumbCX) / l.travel : 0.0;
 
+    // How far the rest pill reaches past the glass. On Skia the lens is
+    // trimmed at the outline with a canvas clip, but two anti-aliased edges
+    // on one outline never add up to full coverage, so the refracted rim
+    // showed through the seam while the pill faded in. Impeller's ramp is
+    // faint enough past the outline that the pill sits on it.
+    final double restOutset = _impellerGlass ? 0.0 : 0.5;
+
     final Widget view = SizedBox(
       width: viewWidth,
       height: viewHeight,
       child: LiquidGlassView.withPositionedLenses(
         controller: _viewController,
         honorBackdropAlpha: true,
+        // One lens: a batch would only force the padded rect clip on it.
+        batch: false,
         pixelRatio: widget.pixelRatio,
         // The capture lives exactly as long as the glass does: off at
         // rest, started the frame the pill lifts off it, stopped once the
@@ -695,61 +716,85 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
               bottom: (viewHeight - pillH) / 2,
               width: pillW,
               height: pillH,
-              child: LiquidGlassLens(
-                honorBackdropAlpha: true,
-                style: () {
-                  final LiquidGlassStyle resolved =
-                      resolveLiquidGlassMorphPillStyle(
-                    height: pillH,
-                    style: pillStyle,
-                    // Keep the refraction band proportional while the pill
-                    // is below its full (expanded) size.
-                    refractionWidthScale:
-                        (pillH / l.expandedThumbHeight).clamp(0.0, 1.0),
-                    defaultCornerStyle: LiquidGlassCornerStyle.roundedRectangle,
-                    defaultBorderWidth: 0.6,
-                  );
-                  // Re-stated at every morph step rather than carried
-                  // through: the shadow arrives WITH the glass, so at rest
-                  // the one the style carries is taken back off and above
-                  // rest it is re-made at morph strength.
-                  final LiquidGlassShadow? atMorph =
-                      (shadow == null || _morph <= 0.001)
-                          ? null
-                          : LiquidGlassShadow(
-                              blur: shadow.blur,
-                              opacity: shadow.opacity * _morph,
-                              color: shadow.color,
-                              offset: shadow.offset,
-                              cornerRadius: shadow.cornerRadius ?? pillH / 2,
-                              inset: shadow.inset,
-                              visible: shadow.visible,
-                            );
-                  return LiquidGlassStyle(
-                    shape: resolved.shape,
-                    appearance: _withShadow(resolved.appearance, atMorph),
-                    refraction: resolved.refraction,
-                  );
-                }(),
-                // The contracted rest pill rides on top of the glass
-                // and fades with the morph; the whole control is one
-                // gesture surface, so it takes no pointers.
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: restOpacity,
-                    // Cut to the shared surface corner, not a capsule of its
-                    // own: the families have to agree or the fill shows a gap
-                    // at the caps against the glass beneath it. The radius is
-                    // still the pill's, since this fills the pill's rect —
-                    // only the family is shared.
-                    child: liquidGlassClip(
-                      shape: LiquidGlassShape(
-                        cornerStyle: _surfaceCorner,
-                        cornerRadius: pillRadius,
-                        clipQuality: LiquidGlassClipQuality.exact,
-                      ),
-                      child: ColoredBox(color: widget.thumbColor),
+              // Its own read, never a batch's: the thumb sits on the track
+              // to refract it, and a batch's shared copy is taken before
+              // this control's track has painted — a batched thumb would
+              // read the page and lose the track under it.
+              //
+              // Out of the shape cache too: the thumb changes shape on
+              // every touch, so a bake taken on settle never pays off. It
+              // keeps its own blur and dispersion under the overrides.
+              child: LiquidGlassBatch.exclude(
+                child: LiquidGlassShapeCacheExclude(
+                  child: LiquidGlassOverrideExclude(
+                    child: LiquidGlassLens(
+                      honorBackdropAlpha: true,
+                      // Off at rest: the opaque rest pill beside it covers the
+                      // box, and the glass would only cost its backdrop pass.
+                      visibility: _morph > 0,
+                      // The 4.1.0 clip, like the tab bar's pills: a padded rect
+                      // on the pixel grid, so nothing re-frames in flight.
+                      shaderClip: LiquidGlassShaderClip.snapped,
+                      style: () {
+                        final LiquidGlassStyle resolved =
+                            resolveLiquidGlassMorphPillStyle(
+                          height: pillH,
+                          style: pillStyle,
+                          // Keep the refraction band proportional while the pill
+                          // is below its full (expanded) size.
+                          refractionWidthScale:
+                              (pillH / l.expandedThumbHeight).clamp(0.0, 1.0),
+                          defaultCornerStyle:
+                              LiquidGlassCornerStyle.roundedRectangle,
+                        );
+                        // Re-stated at every morph step rather than carried
+                        // through: the shadow arrives WITH the glass, so at rest
+                        // the one the style carries is taken back off and above
+                        // rest it is re-made at morph strength.
+                        final LiquidGlassShadow? atMorph = (shadow == null ||
+                                _morph <= 0.001)
+                            ? null
+                            : LiquidGlassShadow(
+                                blur: shadow.blur,
+                                opacity: shadow.opacity * _morph,
+                                color: shadow.color,
+                                offset: shadow.offset,
+                                cornerRadius: shadow.cornerRadius ?? pillH / 2,
+                                inset: shadow.inset,
+                                visible: shadow.visible,
+                                insideGlass: shadow.insideGlass,
+                              );
+                        return _withShadow(resolved, atMorph);
+                      }(),
                     ),
+                  ),
+                ),
+              ),
+            ),
+            // The contracted rest pill rides on top of the glass and fades
+            // with the morph; the whole control is one gesture surface, so
+            // it takes no pointers. A sibling of the lens rather than its
+            // child, so the lens can be switched off under it at rest.
+            Positioned(
+              left: padX + _thumbCX - pillW / 2 - restOutset,
+              bottom: (viewHeight - pillH) / 2 - restOutset,
+              width: pillW + 2 * restOutset,
+              height: pillH + 2 * restOutset,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: restOpacity,
+                  // Cut to the shared surface corner, not a capsule of its
+                  // own: the families have to agree or the fill shows a gap
+                  // at the caps against the glass beneath it. The radius is
+                  // still the pill's, since this fills the pill's rect —
+                  // only the family is shared.
+                  child: liquidGlassClip(
+                    shape: LiquidGlassShape(
+                      cornerStyle: _surfaceCorner,
+                      cornerRadius: pillRadius + restOutset,
+                      clipQuality: LiquidGlassClipQuality.exact,
+                    ),
+                    child: ColoredBox(color: widget.thumbColor),
                   ),
                 ),
               ),

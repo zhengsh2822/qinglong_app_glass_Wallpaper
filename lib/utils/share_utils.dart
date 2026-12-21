@@ -25,7 +25,9 @@ class ShareUtils {
       return;
     }
     try {
-      await Share.share(text, subject: subject);
+      await SharePlus.instance.share(
+        ShareParams(text: text, subject: subject),
+      );
     } catch (e) {
       '分享失败: $e'.toast();
     }
@@ -44,9 +46,12 @@ class ShareUtils {
         '${dir.path}${Platform.pathSeparator}${_safeFileName(fileName)}',
       );
       await file.writeAsString(text, flush: true);
-      await Share.shareXFiles([
-        XFile(file.path, mimeType: 'text/plain'),
-      ], subject: subject);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'text/plain')],
+          subject: subject,
+        ),
+      );
     } catch (e) {
       '分享失败: $e'.toast();
     }
@@ -69,6 +74,8 @@ class ShareUtils {
   static Future<void> shareApp() async {
     const String shareText =
         '分享一款好用的青龙客户端，快去点击下面的链接地址下载吧 https://github.com/zhengsh2822/qinglong_app_glass_Wallpaper/releases';
-    await Share.share(shareText, subject: '青龙客户端');
+    await SharePlus.instance.share(
+        ShareParams(text: shareText, subject: '青龙客户端'),
+      );
   }
 }

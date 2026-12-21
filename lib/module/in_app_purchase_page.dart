@@ -43,7 +43,7 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
               const SizedBox(height: 15),
               _buildSection("体验优化", [
                 "全局字号 / 字重调节",
-                "统一文本选择菜单 + iOS 放大镜",
+                "统一文本选择菜单 + 放大镜",
                 "脚本常驻过滤 + 正则搜索",
                 "日志尾部快速渲染、完整日志与图片预览",
                 "悬浮时钟、沉浸搜索框",
@@ -58,7 +58,7 @@ class _InAppPurchasePageState extends ConsumerState<InAppPurchasePage> {
               ], isAdvance: true),
               const SizedBox(height: 15),
               _buildSection("性能与兼容", [
-                "Flutter 3.47.9 + Impeller",
+                "Flutter 3.50.3 + Impeller",
                 "小白条 / 状态栏沉浸适配（兼容澎湃 OS）",
                 "长列表懒加载，超长脚本流畅",
               ], isAdvance: false),

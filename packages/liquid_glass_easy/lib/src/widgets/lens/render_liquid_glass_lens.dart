@@ -1,11 +1,17 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../liquid_glass_config.dart';
 import '../painters/liquid_glass_uniforms.dart';
 import '../utils/liquid_glass_shape.dart';
+import '../utils/liquid_glass_light.dart';
+import 'liquid_glass_batch.dart';
+import 'liquid_glass_shaders.dart';
+import 'liquid_glass_shape_cache.dart';
 import 'liquid_glass_transform_tracking.dart';
 
 /// How a [RenderLiquidGlassLens] produces its glass effect.
@@ -20,6 +26,31 @@ enum LiquidGlassLensRenderMode {
   /// image. Requires an ancestor `LiquidGlassView` with a
   /// `backgroundWidget` (the Skia / Web path).
   skiaCapture,
+}
+
+/// How the Impeller shader pass is clipped. Library-internal.
+///
+/// The shader draws the outline itself, with an anti-aliasing ramp centred
+/// on it. What clips the pass decides whether the outer half of that ramp
+/// survives, and what the pass's coverage is — which the engine rounds out
+/// to whole pixels every frame.
+enum LiquidGlassShaderClip {
+  /// The exact outline, as in 4.0.0: the ramp's outer half is trimmed, so
+  /// the edge is exactly the shape. The coverage is the lens box,
+  /// fractional; the frame is packed against the engine's rounded copy of it
+  /// ([RenderLiquidGlassLens._passRounding]) so the content does not
+  /// re-frame while the lens moves or squashes.
+  outlineTracked,
+
+  /// The exact outline with the frame packed naively — 4.0.0 as shipped,
+  /// in-flight wobble included. Kept only to A/B [outlineTracked] against.
+  outline,
+
+  /// A rect two logical px past the box, snapped out to whole physical
+  /// pixels, as in 4.1.0: the rounding is a no-op, so nothing re-frames,
+  /// and the ramp's outer half stays — the edge reads ~0.5 lp softer. The
+  /// package's moving pills (tab bar, slider, switch) use this.
+  snapped,
 }
 
 /// The Impeller lens's shader pass, resolved at **compositing time**.
@@ -48,8 +79,12 @@ class _ImpellerShaderBackdropLayer extends ContainerLayer {
     if (lens == null || !lens.attached) return;
     lens._packImpellerMainUniforms();
     engineLayer = builder.pushBackdropFilter(
-      ui.ImageFilter.shader(lens._mainShader),
+      lens._impellerFilter,
       oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
+      // Set inside a LiquidGlassBatch: every member pushes the same key, so
+      // the engine reads the backdrop once and they all sample that copy.
+      // Null when only the blur under it carries the key.
+      backdropId: lens._shaderBackdropId,
     );
     addChildrenToScene(builder);
     builder.pop();
@@ -81,21 +116,34 @@ class RenderLiquidGlassLens extends RenderProxyBox
     required LiquidGlassLensRenderMode mode,
     required ui.FragmentShader mainShader,
     ui.FragmentShader? borderShader,
-    required LiquidGlassShape shape,
+    required LiquidGlassLitShape shape,
     Offset shapeScale = const Offset(1, 1),
     Offset clipScale = const Offset(1, 1),
     required LiquidGlassRefraction refraction,
     required LiquidGlassAppearance appearance,
     required double borderAlpha,
+    double opacity = 1,
     required bool glassEnabled,
     bool honorBackdropAlpha = false,
     required Size screenSize,
     required double devicePixelRatio,
+    int? backdropId,
+    LiquidGlassBatchMode batchMode = LiquidGlassBatchMode.singlePass,
+    bool shaderBlur = false,
+    bool shaderBlurDispersion = false,
+    bool shapeCache = true,
+    required LiquidGlassShaderClip shaderClip,
     ValueListenable<int>? captureRevision,
     ui.Image? Function()? currentImage,
     ui.Image? Function()? captureFallback,
     RenderBox? Function()? backgroundRenderBox,
   })  : _mode = mode,
+        _backdropId = backdropId,
+        _batchMode = batchMode,
+        _shaderBlurEnabled = shaderBlur,
+        _shaderBlurDispersion = shaderBlurDispersion,
+        _shapeCache = shapeCache,
+        _shaderClip = shaderClip,
         _honorBackdropAlpha = honorBackdropAlpha,
         _mainShader = mainShader,
         _borderShader = borderShader,
@@ -105,6 +153,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
         _refraction = refraction,
         _appearance = appearance,
         _borderAlpha = borderAlpha,
+        _opacity = opacity,
         _glassEnabled = glassEnabled,
         _screenSize = screenSize,
         _devicePixelRatio = devicePixelRatio,
@@ -118,6 +167,79 @@ class RenderLiquidGlassLens extends RenderProxyBox
     if (_mode == value) return;
     _mode = value;
     markNeedsPaint();
+  }
+
+  /// The `LiquidGlassBatch` this lens belongs to, as the shared backdrop key
+  /// every member hands to `pushBackdropFilter`. Impeller reads the backdrop
+  /// once per key, so a batch of any size costs one read instead of one each.
+  ///
+  /// It also changes what this lens pushes: a batched lens with blur folds
+  /// the Gaussian into its single backdrop pass (see [_paintImpellerBatched])
+  /// instead of stacking a second one under it. `null` — no batch — keeps the
+  /// two-pass path.
+  /// See [LiquidGlassShaderClip]. Impeller, unbatched path only — the
+  /// batched pass keeps its padded rect, which the composed blur needs.
+  LiquidGlassShaderClip _shaderClip;
+  set shaderClip(LiquidGlassShaderClip value) {
+    if (_shaderClip == value) return;
+    _shaderClip = value;
+    markNeedsPaint();
+  }
+
+  int? _backdropId;
+  set backdropId(int? value) {
+    if (_backdropId == value) return;
+    _backdropId = value;
+    // The key is baked into the pushed engine layer, so start a fresh one
+    // rather than handing the old layer to a push with a different id.
+    _shaderLayerHandle.layer?.renderObject = null;
+    _shaderLayerHandle.layer = null;
+    markNeedsPaint();
+  }
+
+  /// How this lens shares the batch's read when the engine blurs it:
+  /// composed into one keyed pass, or a keyed blur under an unkeyed shader.
+  LiquidGlassBatchMode _batchMode;
+  set batchMode(LiquidGlassBatchMode value) {
+    if (_batchMode == value) return;
+    _batchMode = value;
+    markNeedsPaint();
+  }
+
+  /// Whether this lens's blur method is the shader's.
+  bool _shaderBlurEnabled;
+  set shaderBlur(bool value) {
+    if (_shaderBlurEnabled == value) return;
+    _shaderBlurEnabled = value;
+    markNeedsPaint();
+  }
+
+  /// Whether this lens's shader blur keeps its dispersion.
+  bool _shaderBlurDispersion;
+  set shaderBlurDispersion(bool value) {
+    if (_shaderBlurDispersion == value) return;
+    _shaderBlurDispersion = value;
+    markNeedsPaint();
+  }
+
+  /// Whether this lens may read its shape from the shape cache; `false`
+  /// under a `LiquidGlassShapeCacheExclude`.
+  bool _shapeCache;
+  set shapeCache(bool value) {
+    if (_shapeCache == value) return;
+    _shapeCache = value;
+    markNeedsPaint();
+  }
+
+  /// The key the shader pass carries this paint: the batch's when the
+  /// shader is the keyed pass, `null` when only the blur under it is.
+  int? _shaderBackdropId;
+  void _setShaderBackdropId(int? value) {
+    if (_shaderBackdropId == value) return;
+    _shaderBackdropId = value;
+    // Baked into the engine layer, as in [backdropId].
+    _shaderLayerHandle.layer?.renderObject = null;
+    _shaderLayerHandle.layer = null;
   }
 
   /// Whether the shader folds the captured backdrop's alpha into its own
@@ -149,8 +271,8 @@ class RenderLiquidGlassLens extends RenderProxyBox
     markNeedsPaint();
   }
 
-  LiquidGlassShape _shape;
-  set shape(LiquidGlassShape value) {
+  LiquidGlassLitShape _shape;
+  set shape(LiquidGlassLitShape value) {
     if (identical(_shape, value)) return;
     _shape = value;
     markNeedsPaint();
@@ -183,7 +305,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
 
   LiquidGlassAppearance _appearance;
   set appearance(LiquidGlassAppearance value) {
-    if (identical(_appearance, value)) return;
+    if (_appearance == value) return;
     _appearance = value;
     markNeedsPaint();
   }
@@ -194,6 +316,16 @@ class RenderLiquidGlassLens extends RenderProxyBox
   set borderAlpha(double value) {
     if (_borderAlpha == value) return;
     _borderAlpha = value;
+    markNeedsPaint();
+  }
+
+  /// The glass's opacity: every shader output is multiplied by it, so the
+  /// glass fades into the backdrop while it keeps reading it. `1` draws it
+  /// whole.
+  double _opacity;
+  set opacity(double value) {
+    if (_opacity == value) return;
+    _opacity = value;
     markNeedsPaint();
   }
 
@@ -252,7 +384,6 @@ class RenderLiquidGlassLens extends RenderProxyBox
     _backgroundRenderBox = value;
     markNeedsPaint();
   }
-
 
   /// The lens outline as an RRect, stretched by [_shapeScale].
   ///
@@ -316,12 +447,24 @@ class RenderLiquidGlassLens extends RenderProxyBox
       LayerHandle<ClipPathLayer>();
   final LayerHandle<BackdropFilterLayer> _blurLayerHandle =
       LayerHandle<BackdropFilterLayer>();
+  final LayerHandle<LiquidGlassBatchBackdropLayer> _keyedBlurLayerHandle =
+      LayerHandle<LiquidGlassBatchBackdropLayer>();
   final LayerHandle<_ImpellerShaderBackdropLayer> _shaderLayerHandle =
       LayerHandle<_ImpellerShaderBackdropLayer>();
   final LayerHandle<ClipRectLayer> _shaderClipRectLayerHandle =
       LayerHandle<ClipRectLayer>();
+  final LayerHandle<ClipRRectLayer> _shaderClipRRectLayerHandle =
+      LayerHandle<ClipRRectLayer>();
+  final LayerHandle<ClipPathLayer> _shaderClipPathLayerHandle =
+      LayerHandle<ClipPathLayer>();
   final LayerHandle<ClipRRectLayer> _skiaBlurClipLayerHandle =
       LayerHandle<ClipRRectLayer>();
+
+  /// The lens-local rect the shader pass was pushed inside this paint: the
+  /// bound of whichever clip layer holds [_shaderLayerHandle]'s layer. Known
+  /// in lens space here and in layer space there, it is what lines the two
+  /// frames up in [_ancestorClipInSurface].
+  Rect? _pushedShaderClip;
 
   @override
   void attach(PipelineOwner owner) {
@@ -331,6 +474,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
 
   @override
   void detach() {
+    _releaseBake();
     _captureRevision?.removeListener(markNeedsPaint);
     _shaderLayerHandle.layer?.renderObject = null;
     super.detach();
@@ -341,15 +485,31 @@ class RenderLiquidGlassLens extends RenderProxyBox
     _clipLayerHandle.layer = null;
     _clipPathLayerHandle.layer = null;
     _blurLayerHandle.layer = null;
+    _keyedBlurLayerHandle.layer = null;
     _shaderLayerHandle.layer = null;
     _shaderClipRectLayerHandle.layer = null;
+    _shaderClipRRectLayerHandle.layer = null;
+    _shaderClipPathLayerHandle.layer = null;
     _skiaBlurClipLayerHandle.layer = null;
     _skiaBlurClipPathLayerHandle.layer = null;
     super.dispose();
   }
 
+  /// Whether the blur is an engine pass; with shader blur on, the main
+  /// shader blurs instead and every path paints as if there were none.
   bool get _useBlur =>
-      _appearance.blur.sigmaX > 0 || _appearance.blur.sigmaY > 0;
+      _appearance.blur > 0 && !_shaderBlur;
+
+  /// Whether the main shader takes this lens's blur itself.
+  bool get _shaderBlur => _appearance.blur > 0 && _shaderBlurEnabled;
+
+  /// The batched pass's clip, in lens-local logical px, while the blur is
+  /// composed into the shader — and `null` on every other path.
+  ///
+  /// Set at paint time, read back at compositing time: it is both the flag
+  /// that says "compose the blur in" and the frame the uniforms are packed
+  /// against, since composing bounds the shader's input to this rect.
+  Rect? _batchClip;
 
   /// Packs the shared uniform block straight from the current values —
   /// no interpolation here; the widget layer already resolved any
@@ -359,8 +519,9 @@ class RenderLiquidGlassLens extends RenderProxyBox
     required Size resolution,
     required Offset lensPosition,
     required double scale,
-    required double borderWidth,
+    required bool drawBorder,
     required bool includeLensColor,
+    bool includeShapeAa = true,
     // Lens-anywhere lenses never honor the captured backdrop's alpha: the
     // capture is treated as opaque so the optical rim/body survive over dark
     // or empty regions. Only the slider/toggle (a separate painter path) opt
@@ -376,7 +537,9 @@ class RenderLiquidGlassLens extends RenderProxyBox
     double xformC = 0,
     double xformD = 1,
     Offset xformOffset = Offset.zero,
+    bool baked = false,
   }) {
+    if (baked) _updateBake(scale);
     packLiquidGlassUniforms(
       shader,
       shape: _shape,
@@ -387,18 +550,15 @@ class RenderLiquidGlassLens extends RenderProxyBox
       lensWidth: size.width,
       lensHeight: size.height,
       magnification: _refraction.magnification,
-      distortion: _refraction.effectiveDistortion,
-      distortionWidth: _refraction.effectiveDistortionWidth,
-      enableInnerRadiusTransparent: _appearance.enableInnerRadiusTransparent,
-      diagonalFlip: _refraction.diagonalFlip,
-      borderWidth: borderWidth,
+      refractionIndex: _refraction.refractionIndex,
+      refractionWidth: _refraction.refractionWidth,
+      drawBorder: drawBorder,
       borderAlpha: _borderAlpha,
-      chromaticAberration: _refraction.chromaticAberration,
+      dispersion: _refraction.dispersion,
       saturation: _appearance.saturation,
-      refractionMode: _refraction.refractionMode,
-      refractionType: _refraction.refractionType,
       includeLensColor: includeLensColor,
       lensColor: _appearance.color,
+      includeShapeAa: includeShapeAa,
       honorBackdropAlpha: honorBackdropAlpha,
       imageOffset: imageOffset,
       imageSize: imageSize,
@@ -407,14 +567,118 @@ class RenderLiquidGlassLens extends RenderProxyBox
       xformC: xformC,
       xformD: xformD,
       xformOffset: xformOffset,
+      bake: baked ? _bake : null,
+      bakeRange: _bakeRange,
+      bakePad: _bakePad,
+      shaderBlur: _shaderBlur ? _appearance.blur : 0,
+      shaderBlurDispersion: _shaderBlurDispersion,
+      opacity: _opacity,
     );
   }
 
-  /// 光学边框宽度：原固定 +2 补偿让 Impeller rim 高光约 3~4 逻辑 px（显粗）。
-  /// 收紧补偿至 +0.5，配合更小的 borderWidth，rim 高光收敛到约 1px 细线。
-  double get _fullBorderWidth =>
-      _shape.borderWidth * 2.0 +
-      (_shape.isOpticalBorder && _shape.borderWidth > 0 ? 0.5 : 0.0);
+  // ── The baked shape ────────────────────────────────────────────────
+  //
+  // The shape in rest space, so it is keyed on the box, the corners and the
+  // band, never on where the lens is: moving, scrolling or flexing keeps it,
+  // and only a new size, radius or band bakes again.
+
+  LiquidGlassShapeBake? _bake;
+  double _bakeRange = 0;
+  double _bakePad = 0;
+  Object? _bakeWanted;
+  bool _settlePending = false;
+
+  void _releaseBake() {
+    LiquidGlassShapeCache.release(_bake);
+    _bake = null;
+  }
+
+  /// Paints once more after this frame, so a shape that stopped changing
+  /// gets baked even when nothing else repaints the lens.
+  void _paintWhenSettled() {
+    if (_settlePending) return;
+    _settlePending = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _settlePending = false;
+      if (attached) markNeedsPaint();
+    });
+  }
+
+  /// Keeps [_bake] on this lens's shape at [scale] fragment px per logical
+  /// px, baking it when no lens holds that shape yet.
+  void _updateBake(double scale) {
+    final ui.FragmentShader? shader = LiquidGlassShaders.lensBakeShader;
+    if (!LiquidGlassShapeCache.enabled ||
+        !_shapeCache ||
+        shader == null ||
+        size.isEmpty) {
+      _releaseBake();
+      return;
+    }
+    // The shader's rest box: the half size divided by the flex.
+    final Offset s = _shapeScale;
+    final bool deformed =
+        s.dx > 0 && s.dy > 0 && (s.dx != 1.0 || s.dy != 1.0);
+    final double hx = size.width * scale / 2 / (deformed ? s.dx : 1.0);
+    final double hy = size.height * scale / 2 / (deformed ? s.dy : 1.0);
+    final double radius =
+        math.min(_shape.cornerRadius * scale, math.min(hx, hy));
+    final double style = liquidGlassCornerStyle(_shape);
+    // Far enough for the band and every rim layer, doubled for the flex,
+    // which scales distances on their way to the screen.
+    final LiquidGlassLight? second = _shape.secondSpecular;
+    final double reach = math.max(
+      _refraction.refractionWidth,
+      math.max(
+        1.4 * math.max(_shape.specular.thickness, second?.thickness ?? 0),
+        _shape.glow.thickness,
+      ),
+    );
+    final double range =
+        LiquidGlassShapeCache.ceilTo((reach + 4) * scale * 2, 8);
+    final double pad = (2 * scale + 2).ceilToDouble();
+    final int width = (2 * (hx + pad)).ceil();
+    final int height = (2 * (hy + pad)).ceil();
+    if (width * height > LiquidGlassShapeCache.maxTexels) {
+      _releaseBake();
+      return;
+    }
+    final Object key = (
+      LiquidGlassShapeCache.snap(hx),
+      LiquidGlassShapeCache.snap(hy),
+      LiquidGlassShapeCache.snap(radius),
+      style,
+      range,
+      pad,
+    );
+    _bakeRange = range;
+    _bakePad = pad;
+    if (_bake?.key == key) return;
+    // Changed since the last frame: still animating, so drawn per pixel
+    // until it holds still, and an animation never bakes every frame.
+    if (key != _bakeWanted && !LiquidGlassShapeCache.holds(key)) {
+      _releaseBake();
+      _bakeWanted = key;
+      _paintWhenSettled();
+      return;
+    }
+    final LiquidGlassShapeBake next =
+        LiquidGlassShapeCache.acquire(key, width, height, () {
+      int i = 0;
+      shader
+        ..setFloat(i++, hx)
+        ..setFloat(i++, hy)
+        ..setFloat(i++, radius)
+        ..setFloat(i++, style)
+        ..setFloat(i++, range)
+        ..setFloat(i++, pad)
+        ..setFloat(i++, 0)
+        ..setFloat(i++, 0);
+      return <ui.Image>[LiquidGlassShapeCache.draw(shader, width, height)];
+    });
+    _releaseBake();
+    _bake = next;
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -435,7 +699,17 @@ class RenderLiquidGlassLens extends RenderProxyBox
 
     switch (_mode) {
       case LiquidGlassLensRenderMode.impellerBackdrop:
-        _paintImpeller(context, offset);
+        // A batch shares one backdrop read across all its lenses, which only
+        // works if each is a single pass — a different paint path, not just a
+        // key on the same one.
+        // In the separate-pass mode an engine-blurred lens keeps both
+        // passes and only its blur carries the key.
+        if (_backdropId != null &&
+            (_batchMode == LiquidGlassBatchMode.singlePass || !_useBlur)) {
+          _paintImpellerBatched(context, offset);
+        } else {
+          _paintImpeller(context, offset, blurBackdropId: _backdropId);
+        }
       case LiquidGlassLensRenderMode.skiaCapture:
         _paintSkiaCapture(context, offset);
     }
@@ -445,13 +719,23 @@ class RenderLiquidGlassLens extends RenderProxyBox
 
   /// Packs the main-shader uniforms for the Impeller backdrop pass.
   ///
-  /// Under ImageFilter.shader, FlutterFragCoord() is screen-space
-  /// physical pixels, so position/resolution are global. Called from
-  /// [_ImpellerShaderBackdropLayer.addToScene] during scene building —
-  /// after all layout and paint — so the transform is final for the
-  /// frame, scroll offsets included.
+  /// Under ImageFilter.shader, FlutterFragCoord() is physical pixels
+  /// measured from the corner of whatever surface the pass renders into
+  /// — normally the window, so position and resolution are global.
+  /// Called from [_ImpellerShaderBackdropLayer.addToScene] during scene
+  /// building — after all layout and paint — so the transform is final
+  /// for the frame, scroll offsets included.
   void _packImpellerMainUniforms() {
-    final Matrix4 transform = getTransformTo(null);
+    // That surface is not always the window. An ancestor can render this
+    // lens into a filtered subpass — Android's stretch overscroll does,
+    // for exactly as long as the pull lasts — and the fragments then
+    // arrive in THAT texture's space, while the clip rides the layer tree
+    // and lands correctly regardless. Measuring the geometry from the same
+    // corner the fragments do is what keeps the two together; a null
+    // ancestor is the ordinary case and means the window.
+    final RenderObject? subpassAncestor =
+        liquidGlassFilterSubpassAncestor(this);
+    final Matrix4 transform = getTransformTo(subpassAncestor);
     // Column-major storage: [0]=a, [4]=b, [1]=c, [5]=d, [12..13]=t.
     final s = transform.storage;
     // Ancestor scale/rotation? The clip rides the layer tree and gets it
@@ -464,26 +748,160 @@ class RenderLiquidGlassLens extends RenderProxyBox
         s[4].abs() > 1e-4 ||
         s[1].abs() > 1e-4 ||
         (s[5] - 1).abs() > 1e-4;
+    // The surface the pass renders into is also the one it SAMPLES: the
+    // backdrop arrives as that texture, so the sampling window is its size.
+    // A subpass is smaller than the window by whatever sits outside the
+    // filtered subtree, and dividing by the window instead squeezes the
+    // whole page into the glass — the rows above and below the lens end up
+    // refracted inside it.
+    final Size? subpassSize =
+        subpassAncestor is RenderBox ? subpassAncestor.size : null;
+    // Batched with a composed blur, where FlutterFragCoord counts from depends
+    // on the engine: some crop the shader's input to the pass's clip and count
+    // from its top-left, newer ones keep the surface's frame. Dart cannot tell
+    // which, so the geometry stays in surface space and the clip goes down in
+    // the sampling window with its size negated; the shader compares it with
+    // the input size the engine wrote into u_resolution and picks the origin
+    // (see fragOrigin in liquid_glass.frag). The rect that counts is the one
+    // the ENGINE ends up with, not the one we asked for; see [_composedPassRect].
+    final Rect? clip = _batchClip;
+    final Rect? clipInScreen = clip == null
+        ? null
+        : _composedPassRect(transform,
+            MatrixUtils.transformRect(transform, clip),
+            subpassAncestor,
+            subpassSize);
+    // Outline-clipped plain pass: the coverage is the fractional lens box,
+    // and the engine rounds it out. The shader's frame is shifted by the
+    // fraction the rounding eats, so the content lands where it would have
+    // on a whole-pixel box. Zero on the pixel grid, where the snapped clip
+    // and this agree by construction.
+    final Offset track = (clip == null &&
+            !linearXform &&
+            _shaderClip == LiquidGlassShaderClip.outlineTracked)
+        ? _passRounding(transform, subpassAncestor, subpassSize)
+        : Offset.zero;
     _packUniforms(
       _mainShader,
-      resolution: _screenSize,
+      resolution: subpassSize ?? _screenSize,
       lensPosition: linearXform
           ? Offset.zero
-          : MatrixUtils.transformPoint(transform, Offset.zero),
+          : MatrixUtils.transformPoint(transform, Offset.zero) + track,
       scale: _devicePixelRatio,
       // The main shader draws its own border on this path: the blur
       // pass sits BELOW the shader pass, so the rim stays sharp.
-      borderWidth: _fullBorderWidth,
+      drawBorder: true,
       includeLensColor: true,
       // Impeller's live backdrop alpha is not a transparency signal
       // (reads 0 over dark regions); ignore it so the rim/body survive.
       honorBackdropAlpha: false,
+      // Composed: the pass clip, size negated (see above). Tracked: the
+      // full-surface texture, seen from the shifted frame.
+      imageOffset: clipInScreen?.topLeft ?? track,
+      imageSize: clipInScreen == null
+          ? null
+          : Size(-clipInScreen.width, -clipInScreen.height),
       xformA: linearXform ? s[0] : 1,
       xformB: linearXform ? s[4] : 0,
       xformC: linearXform ? s[1] : 0,
       xformD: linearXform ? s[5] : 1,
       xformOffset: linearXform ? Offset(s[12], s[13]) : Offset.zero,
+      baked: true,
     );
+  }
+
+  /// Where the composed pass's intermediate actually lands, in surface
+  /// coordinates.
+  ///
+  /// [_pushShaderPass] asks for a clip; the engine gives it that rect
+  /// INTERSECTED with every clip already on the stack, and bounds the
+  /// composed intermediate by the result. So the origin `FlutterFragCoord()`
+  /// counts from is the intersection's top-left, not the one we asked for —
+  /// and the two part company the moment an ancestor cuts our rect.
+  ///
+  /// Losing the right or bottom edge is harmless: a rect cut there keeps its
+  /// origin. Losing the LEFT or TOP moves it, and the glass is then drawn
+  /// that far from the outline it belongs to — the lens slides bodily out of
+  /// its own box while its child stays put. It is not an edge case either:
+  /// this clip is padded by three sigma of blur plus the whole refraction
+  /// band, so it hangs tens of logical pixels outside the lens and anything
+  /// near a screen or viewport edge is cut. A two-column grid of batched
+  /// lenses shows it as a left column pushed right and a right column that
+  /// looks perfectly fine.
+  ///
+  /// The clips come from the layer tree ([_ancestorClipInSurface]), which
+  /// is what the engine sees — not from render objects' estimates of what
+  /// they might clip.
+  Rect _composedPassRect(Matrix4 transform, Rect rawInSurface,
+      RenderObject? surface, Size? surfaceSize) {
+    Rect cut =
+        rawInSurface.intersect(Offset.zero & (surfaceSize ?? _screenSize));
+    final Rect? ancestors = _ancestorClipInSurface(transform, surface);
+    if (ancestors != null) cut = cut.intersect(ancestors);
+    // Clipped away entirely: none of this lens is on screen this frame, and
+    // an empty rect would hand the shader a zero resolution to divide by.
+    return cut.isEmpty ? rawInSurface : cut;
+  }
+
+  /// What the clip layers above this lens cut from its pass, in [surface]'s
+  /// coordinates ([transform] being the lens→surface map) — null when none
+  /// of them clips.
+  ///
+  /// Read off the layer tree at compositing time, so it is what the engine
+  /// gets THIS frame: a viewport that reports a clip but pushed none does not
+  /// count, and a page mid-slide is where its layers say it is. A render
+  /// object's `describeApproximatePaintClip` gets both wrong — a short list
+  /// under a route transition put the glass ahead of its page by exactly the
+  /// phantom edge.
+  ///
+  /// The layers' frame and [transform]'s differ by the paint offsets on the
+  /// way down, so the lens's own clip — the one rect known in both — lines
+  /// them up: same linear part on both sides, only a translation to settle.
+  Rect? _ancestorClipInSurface(Matrix4 transform, RenderObject? surface) {
+    final Layer? own = _shaderLayerHandle.layer?.parent;
+    final Rect? pushed = _pushedShaderClip;
+    if (own == null || pushed == null) return null;
+    final Rect? ownInLayer = liquidGlassLayerClipBounds(own);
+    if (ownInLayer == null) return null;
+    // ignore: invalid_use_of_protected_member
+    final Layer? until = surface?.layer;
+    final LiquidGlassLayerClip above =
+        liquidGlassAncestorLayerClip(own, until: until);
+    final Rect? clip = above.clip;
+    if (clip == null) return null;
+    final Offset inTop =
+        MatrixUtils.transformRect(above.toTop, ownInLayer).topLeft;
+    final Offset inSurface = MatrixUtils.transformRect(transform, pushed).topLeft;
+    return clip.shift(inSurface - inTop);
+  }
+
+  /// Which way the frame is shifted against the engine's rounding. `1`
+  /// assumes the engine reports fragments from the fractional corner while
+  /// placing the pass at the rounded one; `-1` the reverse. Settled on the
+  /// device, not on paper: if the tracked mode DOUBLES the wobble, flip it.
+  static const double _trackDirection = 1;
+
+  /// How far the engine's rounded coverage of the outline-clipped pass sits
+  /// from the fractional one, in logical px, signed by [_trackDirection].
+  ///
+  /// The pass's coverage is the lens box in surface space, cut by whatever
+  /// clips sit above it (as [_composedPassRect] cuts the batched rect), and
+  /// the engine rounds that out to whole physical pixels. Only the corner
+  /// matters: the size rounds too, but the shader never divides by it here —
+  /// the sampling window stays the full surface.
+  Offset _passRounding(
+      Matrix4 transform, RenderObject? surface, Size? surfaceSize) {
+    final Rect raw = _composedPassRect(
+        transform,
+        MatrixUtils.transformRect(transform, Offset.zero & size),
+        surface,
+        surfaceSize);
+    final double dpr = _devicePixelRatio;
+    final Offset rounded = Offset(
+      (raw.left * dpr).floorToDouble() / dpr,
+      (raw.top * dpr).floorToDouble() / dpr,
+    );
+    return (raw.topLeft - rounded) * _trackDirection;
   }
 
   /// How far the shader pass's rectangular clip extends past the lens box,
@@ -491,7 +909,11 @@ class RenderLiquidGlassLens extends RenderProxyBox
   /// ramp (and any rim feather), so the visible outline never meets the clip.
   static const double _shaderClipPad = 2.0;
 
-  void _paintImpeller(PaintingContext context, Offset offset) {
+  /// [blurBackdropId] is the batch's key in the separate-pass mode: the blur
+  /// reads the batch's copy, the shader still reads its own over the blur.
+  void _paintImpeller(PaintingContext context, Offset offset,
+      {int? blurBackdropId}) {
+    _setShaderBackdropId(null);
     // Order matters: blur first (below), shader second (on top) — stacked
     // BackdropFilters chain, so the shader refracts the already-blurred
     // backdrop and draws its sharp border last. The blur keeps the exact
@@ -499,11 +921,22 @@ class RenderLiquidGlassLens extends RenderProxyBox
     // one would halo blurred backdrop outside the glass.
     if (_useBlur) {
       void paintBlur(PaintingContext context, Offset offset) {
-        final blurLayer = _blurLayerHandle.layer ??= BackdropFilterLayer();
-        blurLayer.filter = ui.ImageFilter.blur(
-          sigmaX: _appearance.blur.sigmaX,
-          sigmaY: _appearance.blur.sigmaY,
+        final ui.ImageFilter blur = ui.ImageFilter.blur(
+          sigmaX: _appearance.blur,
+          sigmaY: _appearance.blur,
         );
+        final ContainerLayer blurLayer;
+        if (blurBackdropId != null) {
+          _blurLayerHandle.layer = null;
+          blurLayer = (_keyedBlurLayerHandle.layer ??=
+              LiquidGlassBatchBackdropLayer())
+            ..filter = blur
+            ..backdropId = blurBackdropId;
+        } else {
+          _keyedBlurLayerHandle.layer = null;
+          blurLayer = (_blurLayerHandle.layer ??= BackdropFilterLayer())
+            ..filter = blur;
+        }
         context.pushLayer(
             blurLayer, (PaintingContext context, Offset offset) {}, offset);
       }
@@ -531,25 +964,116 @@ class RenderLiquidGlassLens extends RenderProxyBox
       }
     } else {
       _blurLayerHandle.layer = null;
+      _keyedBlurLayerHandle.layer = null;
       _clipLayerHandle.layer = null;
       _clipPathLayerHandle.layer = null;
     }
 
-    // The shader draws the outline itself (centered edge AA in
-    // computeShapeMask), so its clip is only a BOUND, not the silhouette:
-    // a padded rect, snapped outward to whole physical pixels. Fractional
-    // clip bounds are what re-frame the engine's backdrop intermediates
-    // every frame while the lens moves or squashes — the in-flight content
-    // wobble. On the pixel grid the bounds only ever step by exact texels,
-    // which the sharp pass survives, while the shader's fractional
-    // geometry keeps the visible outline sub-pixel smooth. Outside the
-    // outline the shader emits zero coverage, so the padding shows the
-    // untouched backdrop and stays invisible.
-    Rect shaderClip = Rect.fromLTWH(
-      -_shaderClipPad,
-      -_shaderClipPad,
-      size.width + 2 * _shaderClipPad,
-      size.height + 2 * _shaderClipPad,
+    // What clips the shader pass — see [LiquidGlassShaderClip]. The shader
+    // draws the outline itself (centered edge AA in computeShapeMask), so
+    // the clip is either the outline, which trims the ramp's outer half, or
+    // a snapped bound around it, which keeps it. Fractional coverage is what
+    // re-frames the engine's intermediate in flight; the outline modes take
+    // that fraction into the frame instead ([_passRounding]), the snapped
+    // one never has it.
+    _batchClip = null;
+    switch (_shaderClip) {
+      case LiquidGlassShaderClip.snapped:
+        _shaderClipRRectLayerHandle.layer = null;
+        _shaderClipPathLayerHandle.layer = null;
+        _pushShaderPass(context, offset,
+            _snappedShaderClip(_shaderClipPad, _shaderClipPad));
+      case LiquidGlassShaderClip.outline:
+      case LiquidGlassShaderClip.outlineTracked:
+        _shaderClipRectLayerHandle.layer = null;
+        _pushedShaderClip = Offset.zero & size;
+        if (_exactClip) {
+          _shaderClipRRectLayerHandle.layer = null;
+          _shaderClipPathLayerHandle.layer = context.pushClipPath(
+            needsCompositing,
+            offset,
+            Offset.zero & size,
+            _outlinePath(Offset.zero & size),
+            _pushShaderLayer,
+            oldLayer: _shaderClipPathLayerHandle.layer,
+          );
+        } else {
+          _shaderClipPathLayerHandle.layer = null;
+          _shaderClipRRectLayerHandle.layer = context.pushClipRRect(
+            needsCompositing,
+            offset,
+            Offset.zero & size,
+            _outlineRRect(Offset.zero & size),
+            _pushShaderLayer,
+            oldLayer: _shaderClipRRectLayerHandle.layer,
+          );
+        }
+    }
+
+    // Child on top of the glass.
+    super.paint(context, offset);
+  }
+
+  /// Batched Impeller pass: **one** backdrop for this lens, tagged with the
+  /// batch's shared key, so the engine reads the backdrop once for the whole
+  /// batch instead of once (twice, with blur) per member.
+  ///
+  /// The blur cannot stay a pass of its own here. Stacked backdrops chain —
+  /// the shader reads what the blur below it wrote — but members of a batch
+  /// all read the SAME copy, taken before any of them painted, so a shader
+  /// sharing the batch's key would never see its own blur. It goes inside the
+  /// single pass instead, as `compose(outer: shader, inner: blur)`: the engine
+  /// blurs the shared copy and hands the result to the shader, which is the
+  /// same chain in one read.
+  ///
+  /// That costs a coordinate frame. Composing can bound the shader's input to
+  /// this pass's clip, so `FlutterFragCoord()` may start at the clip's
+  /// top-left rather than the screen's, and [_packImpellerMainUniforms] hands
+  /// the shader the clip whenever [_batchClip] is set. The clip is the lens
+  /// box only, snapped to whole physical pixels, so the pass never grows with
+  /// the blur or the refraction band.
+  void _paintImpellerBatched(PaintingContext context, Offset offset) {
+    _setShaderBackdropId(_backdropId);
+    _blurLayerHandle.layer = null;
+    _keyedBlurLayerHandle.layer = null;
+    _clipLayerHandle.layer = null;
+    _clipPathLayerHandle.layer = null;
+    _shaderClipRRectLayerHandle.layer = null;
+    _shaderClipPathLayerHandle.layer = null;
+
+    // The lens box, no padding.
+    final Rect clip = _snappedShaderClip(0, 0);
+
+    if (!_useBlur) {
+      // No blur, no compose: the plain shader filter samples the full-screen
+      // backdrop, so the frame stays screen-space.
+      _batchClip = null;
+      _pushShaderPass(context, offset, clip);
+      super.paint(context, offset);
+      return;
+    }
+
+    _batchClip = clip;
+    _pushShaderPass(context, offset, clip);
+
+    // Child on top of the glass.
+    super.paint(context, offset);
+  }
+
+  /// The shader pass's clip: the lens box padded by [padX] / [padY], snapped
+  /// outward to whole physical pixels.
+  ///
+  /// Fractional clip bounds are what re-frame the engine's backdrop
+  /// intermediates every frame while the lens moves or squashes — the
+  /// in-flight content wobble. On the pixel grid the bounds only ever step by
+  /// exact texels, which the sharp pass survives, while the shader's
+  /// fractional geometry keeps the visible outline sub-pixel smooth.
+  Rect _snappedShaderClip(double padX, double padY) {
+    final Rect clip = Rect.fromLTRB(
+      -padX,
+      -padY,
+      size.width + padX,
+      size.height + padY,
     );
     final s = getTransformTo(null).storage;
     // Snapping is only meaningful when screen space is a pure translation
@@ -559,34 +1083,62 @@ class RenderLiquidGlassLens extends RenderProxyBox
         s[4].abs() < 1e-4 &&
         s[1].abs() < 1e-4 &&
         (s[5] - 1).abs() < 1e-4;
-    if (translationOnly) {
-      final double dpr = _devicePixelRatio;
-      final double ox = s[12], oy = s[13];
-      shaderClip = Rect.fromLTRB(
-        ((ox + shaderClip.left) * dpr).floorToDouble() / dpr - ox,
-        ((oy + shaderClip.top) * dpr).floorToDouble() / dpr - oy,
-        ((ox + shaderClip.right) * dpr).ceilToDouble() / dpr - ox,
-        ((oy + shaderClip.bottom) * dpr).ceilToDouble() / dpr - oy,
-      );
-    }
+    if (!translationOnly) return clip;
+    final double dpr = _devicePixelRatio;
+    final double ox = s[12], oy = s[13];
+    return Rect.fromLTRB(
+      ((ox + clip.left) * dpr).floorToDouble() / dpr - ox,
+      ((oy + clip.top) * dpr).floorToDouble() / dpr - oy,
+      ((ox + clip.right) * dpr).ceilToDouble() / dpr - ox,
+      ((oy + clip.bottom) * dpr).ceilToDouble() / dpr - oy,
+    );
+  }
+
+  /// Pushes the backdrop pass inside [clip].
+  ///
+  /// The shader draws the outline itself (centered edge AA in
+  /// computeShapeMask), so the clip is only a BOUND, not the silhouette.
+  /// Outside the outline the shader emits zero coverage, so the padding shows
+  /// the untouched backdrop and stays invisible.
+  void _pushShaderPass(PaintingContext context, Offset offset, Rect clip) {
+    _pushedShaderClip = clip;
     _shaderClipRectLayerHandle.layer = context.pushClipRect(
       needsCompositing,
       offset,
-      shaderClip,
-      (PaintingContext context, Offset offset) {
-        // No uniforms packed here: the layer does that itself at
-        // compositing time, when the frame's transform is final.
-        final shaderLayer =
-            _shaderLayerHandle.layer ??= _ImpellerShaderBackdropLayer();
-        shaderLayer.renderObject = this;
-        context.pushLayer(
-            shaderLayer, (PaintingContext context, Offset offset) {}, offset);
-      },
+      clip,
+      _pushShaderLayer,
       oldLayer: _shaderClipRectLayerHandle.layer,
     );
+  }
 
-    // Child on top of the glass.
-    super.paint(context, offset);
+  /// The backdrop pass itself, inside whichever clip the caller pushed.
+  /// No uniforms packed here: the layer does that itself at compositing
+  /// time, when the frame's transform is final.
+  void _pushShaderLayer(PaintingContext context, Offset offset) {
+    final shaderLayer =
+        _shaderLayerHandle.layer ??= _ImpellerShaderBackdropLayer();
+    shaderLayer.renderObject = this;
+    context.pushLayer(
+        shaderLayer, (PaintingContext context, Offset offset) {}, offset);
+  }
+
+  /// What the backdrop pass filters through.
+  ///
+  /// Plain shader outside a batch (the blur is its own pass below); inside
+  /// one, the blur rides along as the composed inner filter so the whole lens
+  /// is a single read.
+  ui.ImageFilter get _impellerFilter {
+    final ui.ImageFilter shaderFilter = ui.ImageFilter.shader(_mainShader);
+    if (_batchClip == null) return shaderFilter;
+    return ui.ImageFilter.compose(
+      outer: shaderFilter,
+      // Sigma is LOGICAL px here, like every other blur the package hands the
+      // engine — scaling it by dpr would over-blur by that factor.
+      inner: ui.ImageFilter.blur(
+        sigmaX: _appearance.blur,
+        sigmaY: _appearance.blur,
+      ),
+    );
   }
 
   // ── Skia / Web: sample the view's captured background ─────────────
@@ -611,7 +1163,8 @@ class RenderLiquidGlassLens extends RenderProxyBox
     final Matrix4 toView = getTransformTo(viewBox);
     // Column-major storage: [0]=a, [4]=b, [1]=c, [5]=d.
     final s = toView.storage;
-    final Offset lensPosInView = MatrixUtils.transformPoint(toView, Offset.zero);
+    final Offset lensPosInView =
+        MatrixUtils.transformPoint(toView, Offset.zero);
     final Size viewSize = viewBox.size;
     final bool useBlur = _useBlur;
 
@@ -637,7 +1190,7 @@ class RenderLiquidGlassLens extends RenderProxyBox
       scale: 1.0,
       // Blur path: suppress the main-pass border; a sharp border pass
       // is drawn on top of the blur below (mirrors the legacy painter).
-      borderWidth: useBlur ? 0.0 : _fullBorderWidth,
+      drawBorder: !useBlur,
       includeLensColor: true,
       honorBackdropAlpha: _honorBackdropAlpha,
       xformA: linearXform ? s[0] : 1,
@@ -672,8 +1225,8 @@ class RenderLiquidGlassLens extends RenderProxyBox
       void paintBlur(PaintingContext context, Offset offset) {
         final blurLayer = _blurLayerHandle.layer ??= BackdropFilterLayer();
         blurLayer.filter = ui.ImageFilter.blur(
-          sigmaX: _appearance.blur.sigmaX,
-          sigmaY: _appearance.blur.sigmaY,
+          sigmaX: _appearance.blur,
+          sigmaY: _appearance.blur,
         );
         context.pushLayer(
             blurLayer, (PaintingContext context, Offset offset) {}, offset);
@@ -709,8 +1262,10 @@ class RenderLiquidGlassLens extends RenderProxyBox
           resolution: viewSize,
           lensPosition: shaderOrigin,
           scale: 1.0,
-          borderWidth: _fullBorderWidth,
-          includeLensColor: false,
+          drawBorder: true,
+          includeLensColor: true,
+          // The border shader stops short of the two main-only uniforms.
+          includeShapeAa: false,
           honorBackdropAlpha: _honorBackdropAlpha,
           // Same space as the main pass, so the rim hugs the same outline
           // and reads the backdrop from the same place.

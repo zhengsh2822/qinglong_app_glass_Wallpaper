@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../liquid_glass.dart';
-import '../../utils/liquid_glass_blur.dart';
-import '../../utils/liquid_glass_border_mode.dart';
+import '../../utils/liquid_glass_light.dart';
 import '../../utils/liquid_glass_position.dart';
 import '../../utils/liquid_glass_shape.dart';
 import 'liquid_glass_nav_bar_layout.dart';
@@ -25,8 +24,7 @@ import 'liquid_glass_nav_bar_layout.dart';
 /// [extraHeight] overrides the layout's default pill-extra-height
 /// for this single frame. Animate it from `0` →
 /// `layout.pillExtraHeight` → `0` to make the pill grow out of and
-/// shrink back into the static selection highlight, the way iOS
-/// does on tap.
+/// shrink back into the static selection highlight on tap.
 ///
 /// [extraWidth] adds horizontal stretch to the pill — useful for
 /// the jelly effect during a drag. Always grows symmetrically (left
@@ -50,17 +48,17 @@ LiquidGlass buildLiquidGlassBottomNavPill({
   double dx = 0,
 
   /// Blur behind the moving pill. Defaults to **none** so the glass
-  /// reads crisp; pass a [LiquidGlassBlur] to soften it.
-  LiquidGlassBlur blur = const LiquidGlassBlur(),
+  /// reads crisp; pass a [double] to soften it.
+  double blur = 0,
 
   /// Refraction strength of the pill's glass. Higher = more bending.
-  double distortion = 0.06,
+  double refractionIndex = 1.025,
 
   /// Width of the pill's refraction band, in logical pixels.
-  double distortionWidth = 10,
+  double refractionWidth = 10,
 
   /// Complete refraction configuration. When set, this supersedes
-  /// [distortion], [distortionWidth], and [magnification].
+  /// [refractionIndex], [refractionWidth], and [magnification].
   LiquidGlassRefraction? refraction,
 
   /// Magnification of the content seen through the pill (`1` = none).
@@ -68,10 +66,9 @@ LiquidGlass buildLiquidGlassBottomNavPill({
 
   /// When `true`, the pill's inner (non-distorted) area is transparent,
   /// revealing the background directly through the center.
-  bool enableInnerRadiusTransparent = false,
 
   /// Overrides the pill's glass shape. When `null` the default
-  /// **Apple capsule-style** [LiquidGlassShape] is used,
+  /// **continuous capsule-style** [LiquidGlassShape] is used,
   /// with its corner radius tracking the pill's current height so it
   /// stays a clean capsule as the pill grows/squashes. Pass a custom
   /// [LiquidGlassShape] (e.g. a rounded or a
@@ -89,9 +86,9 @@ LiquidGlass buildLiquidGlassBottomNavPill({
   double opacity = 1.0,
 }) {
   final extra = extraHeight ?? layout.pillExtraHeight;
-  final cellW = layout.cellWidth;
   final barLeft = (parentWidth - layout.width) / 2 + dx;
-  final pillLeft = barLeft + layout.padding + animatedIndex * cellW;
+  final pillLeft =
+      barLeft + layout.padding + layout.pillOffset(animatedIndex);
   // Center the pill (which may be taller than the cell) vertically
   // over the bar's inner row.
   final pillBottom = layout.bottomMargin + layout.padding - extra / 2;
@@ -117,28 +114,20 @@ LiquidGlass buildLiquidGlassBottomNavPill({
       outOfBoundaries: true,
     ),
     shape: shape ??
-        LiquidGlassShape.continuousRoundedRectangle(
+        LiquidGlassLitShape(
           cornerRadius: pillH / 2,
-          borderWidth: 1.0,
-          lightIntensity: 1.3,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.4,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.5,
-          ),
+          specular: const LiquidGlassLight.specular(),
         ),
     refraction: refraction ??
         LiquidGlassRefraction(
           magnification: magnification,
-          distortion: distortion,
-          distortionWidth: distortionWidth,
-          chromaticAberration: 0.002,
+          refractionIndex: refractionIndex,
+          refractionWidth: refractionWidth,
+          dispersion: 1.32,
         ),
     appearance: LiquidGlassAppearance(
       color: color ?? Colors.white.withAlpha(28),
       blur: blur,
-      enableInnerRadiusTransparent: enableInnerRadiusTransparent,
     ),
     opacity: opacity,
   );
@@ -182,27 +171,20 @@ LiquidGlass buildLiquidGlassBottomNavCapsule({
       height: layout.height,
     ),
     shape: shape ??
-        LiquidGlassShape.roundedRectangle(
+        LiquidGlassLitShape(
+          cornerStyle: LiquidGlassCornerStyle.roundedRectangle,
           cornerRadius: 40,
-          borderWidth: 1.2,
-          lightIntensity: 1.1,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.2,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.35,
-          ),
+          specular: const LiquidGlassLight.specular(),
         ),
     refraction: refraction ??
         const LiquidGlassRefraction(
-          distortion: 0.07,
-          distortionWidth: 28,
-          chromaticAberration: 0.002,
+          refractionIndex: 1.1,
+          refractionWidth: 12,
         ),
     appearance: appearance ??
         LiquidGlassAppearance(
           color: Colors.white.withAlpha(22),
-          blur: const LiquidGlassBlur(sigmaX: 2, sigmaY: 2),
+          blur: 2,
         ),
   );
 }
@@ -210,8 +192,7 @@ LiquidGlass buildLiquidGlassBottomNavCapsule({
 /// Plain (non-shader) version of the selection pill, used while the
 /// pill is at rest. Mirrors the moving glass pill's silhouette (corner
 /// [shape]) and fill ([color]) so swapping between the two is
-/// unnoticeable. A rim is drawn **only when** [shape] sets a
-/// `borderColor` (default: a borderless soft highlight) — there is no
+/// unnoticeable. It is a borderless soft highlight — no rim and no
 /// drop shadow, so the rest and moving pills read identically.
 class LiquidGlassBottomNavPillStatic extends StatelessWidget {
   final double width;
@@ -220,10 +201,9 @@ class LiquidGlassBottomNavPillStatic extends StatelessWidget {
   /// Fill of the rest highlight.
   final Color color;
 
-  /// Corner shape (and optional border) of the rest highlight. When
-  /// `null` a plain capsule is used. Only the corner family + radius and
-  /// the `borderColor`/`borderWidth` are honored — the optical/refractive
-  /// fields don't apply to this non-shader pill.
+  /// Corner shape of the rest highlight. When `null` a continuous capsule is
+  /// used. Only the corner family + radius are honored — the border and
+  /// refractive fields don't apply to this non-shader pill.
   final LiquidGlassShape? shape;
 
   const LiquidGlassBottomNavPillStatic({
@@ -249,23 +229,23 @@ class LiquidGlassBottomNavPillStatic extends StatelessWidget {
 }
 
 /// The outline of a non-shader nav selection pill of [size], following
-/// [shape]'s corner family — circular, L^n squircle, or the Apple
+/// [shape]'s corner family — circular, L^n squircle, or the
 /// capsule-style continuous curve — so a CPU-painted pill or a clip
 /// lines up with the glass pill the shader draws. A `null` shape yields
-/// a plain capsule (radius = half the short side).
+/// a continuous capsule (radius = half the short side).
 Path liquidGlassNavPillOutline(Size size, LiquidGlassShape? shape) {
   final s = shape;
   final double maxR = math.min(size.width, size.height) / 2;
   final double radius = s != null ? math.min(s.cornerRadius, maxR) : maxR;
   switch (s?.cornerStyle) {
     case LiquidGlassCornerStyle.continuousRoundedRectangle:
+    case null:
       return liquidGlassContinuousRoundedRectPath(size, radius);
     case LiquidGlassCornerStyle.squircle:
       // Full, fixed smoothing to match the shader's squircle branch
       // (u_cornerStyle == 1).
       return liquidGlassSquirclePath(size, radius, 1.0);
     case LiquidGlassCornerStyle.roundedRectangle:
-    case null:
       return Path()
         ..addRRect(RRect.fromRectAndRadius(
           Offset.zero & size,

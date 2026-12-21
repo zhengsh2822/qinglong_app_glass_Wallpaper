@@ -63,8 +63,8 @@ class _SwitchPageState extends State<SwitchPage> {
             decoration: BoxDecoration(color: Color(0xFFE9E9EC)),
           ),
           SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(22, 28, 22, 40),
+            child: Column(
+              //padding: const EdgeInsets.fromLTRB(22, 28, 22, 40),
               children: [
                 const Text(
                   'Sliding switch',

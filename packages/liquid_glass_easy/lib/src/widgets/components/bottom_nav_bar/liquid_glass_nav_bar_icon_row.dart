@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../liquid_glass_tab_item.dart'
     show
@@ -27,20 +27,48 @@ class LiquidGlassNavTabCell extends StatelessWidget {
 
   final LiquidGlassTabItemStyle style;
 
+  /// When `true` (the bar's `style.adaptivity` is set), **unselected**
+  /// cells ignore the style's fixed color and follow the **ambient
+  /// adaptive content color** instead — the animated `IconTheme` color
+  /// installed by the hosting lens (plain tiers) or by the animated bar
+  /// (glass tier). The selected cell keeps [LiquidGlassTabItemStyle
+  /// .selectedColor] when that color is a **distinct accent**; when the
+  /// style gives it no accent (`selectedColor == unselectedColor`) the
+  /// selected cell is just content and follows the adaptive color too.
+  final bool adaptive;
+
   const LiquidGlassNavTabCell({
     super.key,
     required this.item,
     required this.selected,
     this.underGlass = 0,
     this.style = const LiquidGlassTabItemStyle(),
+    this.adaptive = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = style.colorFor(selected: selected);
+    // Unset colours follow the theme's brightness.
+    final LiquidGlassTabItemStyle style =
+        this.style.resolve(Theme.of(context).brightness);
+    Color color = style.colorFor(selected: selected);
+    // The adaptive content color arrives through IconTheme (animated
+    // every frame of a palette flip by the lens / animated bar). The
+    // selected cell joins in only when the style gives it no distinct
+    // accent — identical selected/unselected colors mean "just content";
+    // a distinct selectedColor is a deliberate accent and stays pinned.
+    if (adaptive &&
+        (!selected ||
+            style.colorFor(selected: true) ==
+                style.colorFor(selected: false))) {
+      final Color? content = IconTheme.of(context).color;
+      if (content != null) color = content;
+    }
     final double glass = underGlass.clamp(0.0, 1.0);
+    final bool beside = style.axis == Axis.horizontal;
     return Center(
-      child: Column(
+      child: Flex(
+        direction: style.axis,
         mainAxisSize: MainAxisSize.min,
         children: [
           buildLiquidGlassNavGlyph(
@@ -52,7 +80,9 @@ class LiquidGlassNavTabCell extends StatelessWidget {
             underGlass: glass > 0,
           ),
           if (item.hasLabel) ...[
-            SizedBox(height: style.iconLabelGap),
+            beside
+                ? SizedBox(width: style.iconLabelGap)
+                : SizedBox(height: style.iconLabelGap),
             buildLiquidGlassNavLabel(
               context,
               item,
@@ -85,36 +115,57 @@ class NavBarTapRow extends StatelessWidget {
   /// splash is a capsule matching the cell, at any bar height.
   final double cellHeight;
 
+  /// The selection pill's rest width; `null` for one equal share. Each
+  /// item's target reaches halfway to its neighbours.
+  final double? pillWidth;
+
   const NavBarTapRow({
     super.key,
     required this.itemCount,
     required this.onChanged,
     required this.cellHeight,
+    this.pillWidth,
   });
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(cellHeight / 2);
-    return Row(
-      children: [
-        for (int i = 0; i < itemCount; i++)
-          Expanded(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: radius,
-                onTap: () => onChanged(i),
+    return LayoutBuilder(builder: (context, constraints) {
+      final row = LiquidGlassTabBarLayout(
+        itemCount: itemCount,
+        width: constraints.maxWidth,
+        padding: 0,
+        restPillWidth: pillWidth,
+      );
+      // Item i's centre; its target runs to the midpoints either side.
+      double centre(int i) => row.pillOffset(i.toDouble()) + row.pillWidth / 2;
+      return Stack(
+        children: [
+          for (int i = 0; i < itemCount; i++)
+            Positioned(
+              left: i == 0 ? 0 : (centre(i - 1) + centre(i)) / 2,
+              right: i == itemCount - 1
+                  ? 0
+                  : constraints.maxWidth - (centre(i) + centre(i + 1)) / 2,
+              top: 0,
+              bottom: 0,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: radius,
+                  onTap: () => onChanged(i),
+                ),
               ),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    });
   }
 }
 
 /// Single pass of icons + labels. Used both as the non-animated
 /// single-layer renderer and as the dual-layer building block for
-/// the iOS-26 highlight effect.
+/// the highlight effect.
 class NavBarIconRow extends StatelessWidget {
   final List<LiquidGlassTabBarItem> items;
   final LiquidGlassTabBarLayout layout;
@@ -143,6 +194,10 @@ class NavBarIconRow extends StatelessWidget {
   /// the shared sizes and differ by color/weight alone.
   final double selectedUnderGlass;
 
+  /// Forwarded to every [LiquidGlassNavTabCell]: cells follow the
+  /// ambient adaptive content color instead of the style's fixed colors.
+  final bool adaptive;
+
   const NavBarIconRow({
     super.key,
     required this.items,
@@ -152,16 +207,21 @@ class NavBarIconRow extends StatelessWidget {
     this.forceSelected = false,
     this.forceUnselected = false,
     this.selectedUnderGlass = 0,
+    this.adaptive = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.all(layout.padding),
-      child: Row(
+      child: Stack(
         children: [
           for (int i = 0; i < items.length; i++)
-            Expanded(
+            Positioned(
+              left: layout.pillOffset(i.toDouble()),
+              width: layout.pillWidth,
+              top: 0,
+              bottom: 0,
               child: LiquidGlassNavTabCell(
                 item: items[i],
                 selected: forceSelected
@@ -169,11 +229,12 @@ class NavBarIconRow extends StatelessWidget {
                     : forceUnselected
                         ? false
                         : i == selectedIndex,
-                underGlass: (forceSelected ||
-                        (!forceUnselected && i == selectedIndex))
-                    ? selectedUnderGlass
-                    : 0,
+                underGlass:
+                    (forceSelected || (!forceUnselected && i == selectedIndex))
+                        ? selectedUnderGlass
+                        : 0,
                 style: itemStyle,
+                adaptive: adaptive,
               ),
             ),
         ],

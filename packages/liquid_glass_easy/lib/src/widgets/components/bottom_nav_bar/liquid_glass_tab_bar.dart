@@ -1,14 +1,19 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../../lens/liquid_glass_batch.dart';
 import '../../lens/liquid_glass_lens.dart';
-import '../../liquid_glass_config.dart';
+import '../../lens/liquid_glass_lens_scope.dart';
 import '../../liquid_glass_style.dart';
-import '../../utils/liquid_glass_blur.dart';
-import '../../utils/liquid_glass_border_mode.dart';
+import '../../utils/liquid_glass_light.dart';
 import '../../utils/liquid_glass_position.dart';
+import '../../utils/liquid_glass_adaptivity.dart';
 import '../../utils/liquid_glass_shape.dart';
+import '../liquid_glass_shadow.dart';
+import '../liquid_glass_adaptive_area.dart';
 import '../liquid_glass_tab_item.dart' show LiquidGlassTabBarItem;
 import 'liquid_glass_animated_nav_bar.dart';
 import 'liquid_glass_nav_bar_animated_content.dart';
@@ -28,10 +33,34 @@ export 'liquid_glass_nav_bar_style.dart';
 
 /// A floating, drop-in liquid-glass bottom navigation bar.
 ///
-/// It is a single [LiquidGlassLens] capsule with the icons, labels, and
-/// the selection highlight baked into the lens child — so drop it
-/// wherever you want the bar to sit (most commonly the
-/// `bottomNavigationBar:` slot of a `LiquidGlassScaffold`).
+/// Most commonly it goes in the `bottomNavigationBar:` slot of a
+/// `LiquidGlassScaffold`, which places it and feeds its glass.
+///
+/// It also works **on its own**, or inside any `LiquidGlassView`. A bar
+/// whose [pillStyle] `mode` is a glass mode fills its parent and places
+/// itself from [alignment] and [margin] — so drop it as the LAST child of a
+/// `Stack` over your page:
+///
+/// ```dart
+/// Stack(children: [
+///   myPage,
+///   LiquidGlassTabBar(
+///     items: items, selectedIndex: i, onChanged: (v) => setState(...),
+///   ),
+/// ])
+/// ```
+///
+/// On Impeller the bar and its morph pill sample the **live backdrop**,
+/// so the page is never handed in. On Skia / Web there is no live-backdrop
+/// shader and no captured page, so it falls back to the plain frosted
+/// single-lens bar: placed the same way on its own, or as a plain capsule
+/// inside a `LiquidGlassView`. For the refracting morph pill on Skia, use
+/// a `LiquidGlassScaffold` with a real `body`.
+///
+/// With `mode: LiquidGlassPillMode.none` the bar is a plain [width] x
+/// [height] capsule instead — a single [LiquidGlassLens] with the icons,
+/// labels and selection highlight baked into its child — that you
+/// position yourself (a `Column`, an `Align`, a Material `Scaffold`).
 ///
 /// The bar capsule's look is one [LiquidGlassStyle] ([style] — shape +
 /// appearance + refraction), plus grouped [itemStyle] / [pillStyle]
@@ -40,112 +69,60 @@ export 'liquid_glass_nav_bar_style.dart';
 /// By default the selection moves **instantly** between tabs. Set the
 /// pill style's `animated: true` to make the selection pill **slide**.
 /// When [pillStyle]'s `mode` enables the glass-refracting morph pill, a
-/// `LiquidGlassScaffold` swaps in the self-contained dual-pipeline
-/// variant via [buildGlassPillBar].
+/// `LiquidGlassScaffold` — or the bar itself, standing alone — swaps in
+/// the self-contained dual-pipeline variant via [buildGlassPillBar].
 class LiquidGlassTabBar extends StatelessWidget {
   const LiquidGlassTabBar({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onChanged,
+    this.onReselected,
     this.itemStyle = const LiquidGlassTabItemStyle(),
     this.pillStyle = const LiquidGlassTabPillStyle(),
     this.style,
     this.visibility = true,
-    this.width = 300,
-    this.height = 64,
+    this.width = 328,
+    this.height = 62,
     this.margin = const EdgeInsets.only(bottom: 24),
-    this.itemPadding = 6,
+    this.itemPadding = 4,
     this.alignment = Alignment.bottomCenter,
-    this.longPressDuration = const Duration(milliseconds: 100),
+    this.swell = const LiquidGlassTabBarSwell(),
+    this.joinBatch = false,
     this.longPressDurationByIndex = const {},
     this.onLongTapItem,
-    this.directDragSwitch = false,
-    this.pressScale,
     this.travelListenable,
-  })  : _impellerStandalone = false,
-        assert(items.length > 0, 'Provide at least one item'),
+  })  : assert(items.length > 0, 'Provide at least one item'),
         assert(selectedIndex >= 0 && selectedIndex < items.length,
             'selectedIndex out of range');
 
-  /// Impeller-only, **bodyless** morph-pill bar: the animated
-  /// glass-refracting morph selection pill WITHOUT a captured `body`.
-  ///
-  /// Drop the widget as the LAST child of a `Stack` over your page — it
-  /// expands to fill (a transparent full-screen overlay with the bar at
-  /// the bottom), and on Impeller the bar + pill sample the **live
-  /// backdrop** (the content painted behind them), so you never hand in
-  /// the page. No `LiquidGlassScaffold`, no `body`:
-  ///
-  /// ```dart
-  /// Stack(children: [
-  ///   myPage,
-  ///   LiquidGlassTabBar.withImpeller(
-  ///     items: items, selectedIndex: i, onChanged: (v) => setState(...),
-  ///   ),
-  /// ])
-  /// ```
-  ///
-  /// On Impeller this is [buildGlassPillBar] with an empty, transparent
-  /// body. On **Skia / Web** there is no live-backdrop shader and no
-  /// captured page, so the morph pill can't refract — it falls back to the
-  /// plain frosted single-lens bar (a real blur of the content behind it,
-  /// positioned at the bottom), not a black capture. For the refracting
-  /// morph pill on Skia, use `LiquidGlassScaffold` / [buildGlassPillBar]
-  /// with a real `body`.
+  /// The same bar as the default constructor, which now places itself
+  /// when it has no host.
+  @Deprecated('Use LiquidGlassTabBar(...): outside a LiquidGlassScaffold it '
+      'places itself as this constructor did. Deprecated in 5.0.0.')
   const LiquidGlassTabBar.withImpeller({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onChanged,
+    this.onReselected,
     this.itemStyle = const LiquidGlassTabItemStyle(),
     this.pillStyle = const LiquidGlassTabPillStyle(),
     this.style,
     this.visibility = true,
-    this.width = 300,
-    this.height = 64,
+    this.width = 328,
+    this.height = 62,
     this.margin = const EdgeInsets.only(bottom: 24),
-    this.itemPadding = 6,
+    this.itemPadding = 4,
     this.alignment = Alignment.bottomCenter,
-    this.longPressDuration = const Duration(milliseconds: 100),
+    this.swell = const LiquidGlassTabBarSwell(),
+    this.joinBatch = false,
     this.longPressDurationByIndex = const {},
     this.onLongTapItem,
-    this.directDragSwitch = false,
-    this.pressScale,
     this.travelListenable,
-  })  : _impellerStandalone = true,
-        assert(items.length > 0, 'Provide at least one item'),
+  })  : assert(items.length > 0, 'Provide at least one item'),
         assert(selectedIndex >= 0 && selectedIndex < items.length,
             'selectedIndex out of range');
-
-  /// True when built via [LiquidGlassTabBar.withImpeller]: render
-  /// the bodyless Impeller morph-pill overlay from [build] instead of the
-  /// single-lens capsule. Internal.
-  final bool _impellerStandalone;
-
-  /// Long-press duration before the pill is picked up for dragging.
-  /// See [LiquidGlassAnimatedNavBar.longPressDuration].
-  final Duration longPressDuration;
-
-  /// Per-tab long-press recognition overrides. See
-  /// [LiquidGlassAnimatedNavBar.longPressDurationByIndex].
-  final Map<int, Duration> longPressDurationByIndex;
-
-  /// Optional long-press handler per tab. See
-  /// [LiquidGlassAnimatedNavBar.onLongTapItem].
-  final bool Function(int index)? onLongTapItem;
-
-  /// Direct slide-to-switch. See [LiquidGlassAnimatedNavBar.directDragSwitch].
-  final bool directDragSwitch;
-
-  /// q 弹（按压缩放）：按下导航栏区域整栏放大到该比例，松开弹回。
-  /// `null` 关闭。See [LiquidGlassAnimatedNavBar.pressScale].
-  final double? pressScale;
-
-  /// 每帧外发胶囊的连续绘制位置（frac，0..itemCount-1）。
-  /// 宿主用它驱动整页切换（页面与胶囊同一物理，天然像素级同步）。
-  /// 由宿主持有并 dispose；胶囊只写不 dispose。
-  final ValueNotifier<double>? travelListenable;
 
   /// The tab items.
   final List<LiquidGlassTabBarItem> items;
@@ -153,8 +130,24 @@ class LiquidGlassTabBar extends StatelessWidget {
   /// The selected tab index.
   final int selectedIndex;
 
-  /// Selection callback.
+  /// Selection callback. A change of tab gives the same light haptic tap
+  /// the switch gives when it flips.
   final ValueChanged<int> onChanged;
+
+  /// A tap on the tab that is already selected, with its index: the
+  /// re-tap that sends a tab back to its root and then to its top.
+  /// `null` (the default) ignores it.
+  final ValueChanged<int>? onReselected;
+
+  /// [onChanged], with the switch's light haptic tap when the tab changes;
+  /// nothing for a disabled tab, [onReselected] as well for the selected
+  /// one.
+  void _select(int index) {
+    if (!items[index].enabled) return;
+    if (index != selectedIndex) HapticFeedback.lightImpact();
+    onChanged(index);
+    if (index == selectedIndex) onReselected?.call(index);
+  }
 
   /// Icon + label styling of the tabs (colors, icon size, label font).
   final LiquidGlassTabItemStyle itemStyle;
@@ -201,22 +194,69 @@ class LiquidGlassTabBar extends StatelessWidget {
   /// `LiquidGlassScaffold` on both the plain and glass-pill paths.
   final Alignment alignment;
 
-  /// The tuned default capsule look — a faint white frost over the
-  /// default refraction. Its `shape` is `null`: the bar derives a
-  /// height-tracking full-pill optical-border shape when [style] supplies
-  /// no shape. Compose with `copyWith` to tweak one facet while keeping
-  /// the rest of the tuned look, e.g.
+  /// How the whole bar — capsule, pills and items — grows while the glass
+  /// pill is lifted, as one scale (see [LiquidGlassTabBarSwell]). Glass
+  /// pill modes only. `null` keeps the bar its size.
+  final LiquidGlassTabBarSwell? swell;
+
+  /// Whether the bar capsule joins an enclosing `LiquidGlassBatch`, such as
+  /// a `LiquidGlassScaffold`'s chrome batch, and reads its shared copy of
+  /// the backdrop. `false` (the default) keeps it on a read of its own. The
+  /// moving glass pill and its magnifier never join one.
+  final bool joinBatch;
+
+  /// 宿主保留长按的 tab 及识别时长。**只有列在这里的 tab** 会延后 5.2 原生
+  /// “按下即抬起 / 切换”，等长按到期或抬手；未列出的 tab 完全走 5.2 原生
+  /// 手感（按下立即抬起、飞行、越过阈值直接拖动 scrub）。例：
+  /// `{3: Duration(milliseconds: 500)}` —— "我的"满 0.5s 触发 [onLongTapItem]，
+  /// 0.5s 内滑动仍直接进入原生 scrub。
+  final Map<int, Duration> longPressDurationByIndex;
+
+  /// 保留长按 tab 的处理器。返回 `true` 消费长按（不抬起、不飞行、不切换）；
+  /// 返回 `false` 则继续走该 tab 的原生 press。
+  ///
+  /// Hosts use this to reserve long-press on certain tabs for their own
+  /// actions (e.g. the "我的" account switcher popup).
+  final bool Function(int index)? onLongTapItem;
+
+  /// 每帧外发胶囊连续绘制位置（frac，0..itemCount-1）。
+  /// 宿主用它驱动整页切换（页面与胶囊同一物理，天然像素级同步）。
+  /// 由宿主持有并 dispose；胶囊只写不 dispose。
+  final ValueNotifier<double>? travelListenable;
+
+  /// The tuned capsule look on a light theme: a white frost, a
+  /// continuous capsule and a soft contact shadow.
+  /// Compose with `copyWith` to tweak one facet while keeping the rest of
+  /// the tuned look, e.g.
   /// `style: LiquidGlassTabBar.defaultStyle.copyWith(shape: …)`.
   static const LiquidGlassStyle defaultStyle = LiquidGlassStyle(
-    appearance: LiquidGlassAppearance(
-      color: Color(0x16FFFFFF), // white, alpha 22
-      blur: LiquidGlassBlur(sigmaX: 2, sigmaY: 2),
+    shape: LiquidGlassShape(
+      cornerStyle: LiquidGlassCornerStyle.continuousRoundedRectangle,
+      cornerRadius: 100,
     ),
-    refraction: LiquidGlassRefraction(
-      distortion: 0.07,
-      distortionWidth: 28,
-      chromaticAberration: 0.002,
+    specular: LiquidGlassLight.specular(),
+    color: Color(0xADFFFFFF),
+    saturation: 2,
+    blur: 2.5,
+    refractionIndex: 1.2,
+    refractionWidth: 16,
+    shadow: LiquidGlassShadow(blur: 24, opacity: 0.12),
+  );
+
+  /// [defaultStyle] on a dark theme: the same capsule over a dark grey
+  /// frost.
+  static const LiquidGlassStyle defaultDarkStyle = LiquidGlassStyle(
+    shape: LiquidGlassShape(
+      cornerStyle: LiquidGlassCornerStyle.continuousRoundedRectangle,
+      cornerRadius: 100,
     ),
+    specular: LiquidGlassLight.specular(),
+    color: Color(0x8C1C1C1F),
+    saturation: 1.2,
+    blur: 2.5,
+    refractionIndex: 1.2,
+    refractionWidth: 16,
+    shadow: LiquidGlassShadow(blur: 24, opacity: 0.12),
   );
 
   /// Which renderer(s) use the glass-refracting morphing pill.
@@ -230,7 +270,20 @@ class LiquidGlassTabBar extends StatelessWidget {
         height: height,
         bottomMargin: margin.bottom,
         padding: itemPadding,
+        restPillWidth: restPillWidth,
       );
+
+  /// The resting pill's width: [LiquidGlassTabPillStyle.width], or its
+  /// `targetWidth` kept between one equal share of the bar and
+  /// `widthFactor` shares.
+  double get restPillWidth {
+    final double? fixed = pillStyle.width;
+    if (fixed != null) return fixed;
+    final double share = (width - 2 * itemPadding) / items.length;
+    final double widest = share * pillStyle.widthFactor;
+    return pillStyle.targetWidth
+        .clamp(math.min(share, widest), math.max(share, widest));
+  }
 
   /// Whether [glassPill] resolves to the glass-refracting morphing pill
   /// on the active renderer.
@@ -252,20 +305,81 @@ class LiquidGlassTabBar extends StatelessWidget {
   /// glass-refracting morphing pill. Hosts like `LiquidGlassScaffold`
   /// check [resolveGlassPill] and call this, passing their slots through.
   ///
-  /// [body] is the page content captured behind the glass. [outerChild]
-  /// is the widget subtree composited above the bar (app bar, side
-  /// action, extra lenses) — a full-screen `Stack` of lens-anywhere
-  /// widgets. [bottomInset] is the safe-area bottom inset.
+  /// [body] is the page content captured behind the glass. [chromeChild]
+  /// is the host's chrome (app bar, side action, extra lenses) — a
+  /// full-screen `Stack` of lens-anywhere widgets — which the bar places
+  /// by renderer: in the outer view over the bar and the pill on Impeller,
+  /// in the inner view under the bar's cells on Skia, where the outer
+  /// capture then sleeps whenever the pill is at rest. [outerChild] is the
+  /// explicit outer slot on both renderers; pass [outerNeedsRealtime]
+  /// while it is showing. [bottomInset] is the safe-area bottom inset.
+  /// [batch] is off by default: every lens in both views takes a read of
+  /// its own.
   Widget buildGlassPillBar({
     required Widget body,
+    Widget? chromeChild,
     Widget? outerChild,
     Color? backgroundColor,
     double bottomInset = 0,
     double pixelRatio = 1.0,
     bool useSync = true,
     bool? useImpellerBackdrop,
+    bool batch = false,
+    LiquidGlassBatchMode? batchMode,
+    int? foregroundBatchId,
     bool realTimeCapture = true,
     bool outerNeedsRealtime = false,
+    LiquidGlassAdaptiveSampling? adaptiveSampling,
+    LiquidGlassAdaptiveSampling? outerAdaptiveSampling,
+    LiquidGlassAdaptivity? areaAdaptivity,
+    LiquidGlassAdaptivityLink? areaLink,
+    LiquidGlassSystemChrome systemChrome = LiquidGlassSystemChrome.none,
+  }) {
+    return _glassPillBar(
+      body: body,
+      chromeChild: chromeChild,
+      outerChild: outerChild,
+      backgroundColor: backgroundColor,
+      bottomInset: bottomInset,
+      pixelRatio: pixelRatio,
+      useSync: useSync,
+      useImpellerBackdrop: useImpellerBackdrop,
+      batch: batch,
+      batchMode: batchMode,
+      foregroundBatchId: foregroundBatchId,
+      realTimeCapture: realTimeCapture,
+      outerNeedsRealtime: outerNeedsRealtime,
+      adaptiveSampling: adaptiveSampling,
+      outerAdaptiveSampling: outerAdaptiveSampling,
+      areaAdaptivity: areaAdaptivity,
+      areaLink: areaLink,
+      systemChrome: systemChrome,
+      sampleBackground: true,
+    );
+  }
+
+  /// [buildGlassPillBar], plus whether the inner view samples its body
+  /// for adaptivity — off for the bodyless standalone bar.
+  Widget _glassPillBar({
+    required Widget body,
+    Widget? chromeChild,
+    Widget? outerChild,
+    Color? backgroundColor,
+    double bottomInset = 0,
+    double pixelRatio = 1.0,
+    bool useSync = true,
+    bool? useImpellerBackdrop,
+    bool batch = false,
+    LiquidGlassBatchMode? batchMode,
+    int? foregroundBatchId,
+    bool realTimeCapture = true,
+    bool outerNeedsRealtime = false,
+    LiquidGlassAdaptiveSampling? adaptiveSampling,
+    LiquidGlassAdaptiveSampling? outerAdaptiveSampling,
+    LiquidGlassAdaptivity? areaAdaptivity,
+    LiquidGlassAdaptivityLink? areaLink,
+    LiquidGlassSystemChrome systemChrome = LiquidGlassSystemChrome.none,
+    required bool sampleBackground,
   }) {
     final base = navLayout;
     final layout = LiquidGlassTabBarLayout(
@@ -275,54 +389,80 @@ class LiquidGlassTabBar extends StatelessWidget {
       bottomMargin: base.bottomMargin + bottomInset,
       padding: base.padding,
       pillExtraHeight: base.pillExtraHeight,
+      restPillWidth: base.restPillWidth,
     );
 
     final glassStyle = pillStyle.effectiveGlass;
     final restStyle = pillStyle.effectiveRest;
-    final barStyle = effectiveBarStyle;
+    // The capsule's default look follows the theme's brightness.
+    return Builder(builder: (context) {
+      final barStyle = effectiveBarStyleFor(Theme.of(context).brightness);
 
-    return LiquidGlassAnimatedNavBar(
-      body: body,
-      items: items,
-      selectedIndex: selectedIndex,
-      onChanged: onChanged,
-      layout: layout,
-      barPosition: resolveBarPosition(bottomInset: bottomInset),
-      itemStyle: itemStyle,
-      showSelectionPill: pillStyle.show,
-      outerNeedsRealtime: outerNeedsRealtime,
-      outerChild: outerChild,
-      backgroundColor: backgroundColor,
-      barShape: barStyle.shape,
-      barRefraction: barStyle.refraction,
-      barAppearance: barStyle.appearance,
-      // The bar capsule's contact shadow rides its style's appearance —
-      // the same place every lens carries one.
-      barShadow: barStyle.appearance.shadow,
-      pillBlur: glassStyle.appearance.blur,
-      pillColor: glassStyle.appearance.color,
-      pillGrowHeight: pillStyle.growHeight,
-      pillRefraction: glassStyle.refraction,
-      pillEnableInnerRadiusTransparent:
-          glassStyle.appearance.enableInnerRadiusTransparent,
-      pillShape: glassStyle.shape,
-      pillShadow: glassStyle.appearance.shadow,
-      restStyle: restStyle,
-      travelStiffness: pillStyle.travelStiffness,
-      travelDamping: pillStyle.travelDamping,
-      motion: pillStyle.motion,
-      magnifierPill: pillStyle.magnifierPill,
-      pixelRatio: pixelRatio,
-      useSync: useSync,
-      useImpellerBackdrop: useImpellerBackdrop,
-      realTimeCapture: realTimeCapture,
-      longPressDuration: longPressDuration,
-      longPressDurationByIndex: longPressDurationByIndex,
-      onLongTapItem: onLongTapItem,
-      directDragSwitch: directDragSwitch,
-      pressScale: pressScale,
-      travelListenable: travelListenable,
-    );
+      return LiquidGlassAnimatedNavBar(
+        body: body,
+        items: items,
+        selectedIndex: selectedIndex,
+        onChanged: _select,
+        onReselected: onReselected,
+        layout: layout,
+        barPosition: resolveBarPosition(bottomInset: bottomInset),
+        itemStyle: itemStyle,
+        showSelectionPill: pillStyle.show,
+        outerNeedsRealtime: outerNeedsRealtime,
+        chromeChild: chromeChild,
+        outerChild: outerChild,
+        backgroundColor: backgroundColor,
+        barShape: barStyle.shape,
+        barSpecular: barStyle.specular,
+        barGlow: barStyle.glow,
+        barSecondSpecular: barStyle.secondSpecular,
+        barRefraction: barStyle.refraction,
+        barAppearance: barStyle.appearance,
+        barLiteGlass: barStyle.liteGlass,
+        barSwell: swell,
+        capsuleJoinsBatch: joinBatch,
+        // The bar capsule's contact shadow rides its style's appearance —
+        // the same place every lens carries one.
+        barShadow: barStyle.appearance.shadow,
+        pillBlur: glassStyle.appearance.blur,
+        pillColor: glassStyle.appearance.color,
+        pillGrowHeight: pillStyle.growHeight,
+        pillGrowWidth: pillStyle.growWidth,
+        confineToBar: pillStyle.confineToBar,
+        pillRefraction: glassStyle.refraction,
+        pillShape: glassStyle.shape,
+        pillSpecular: glassStyle.specular,
+        pillGlow: glassStyle.glow,
+        pillSecondSpecular: glassStyle.secondSpecular,
+        pillShadow: glassStyle.appearance.shadow,
+        pillLiteGlass: glassStyle.liteGlass,
+        restStyle: restStyle,
+        motion: pillStyle.motion,
+        behavior: pillStyle.behavior,
+        magnifierPill: pillStyle.magnifierPill,
+        longPressDurationByIndex: longPressDurationByIndex,
+        onLongTapItem: onLongTapItem,
+        travelListenable: travelListenable,
+        pixelRatio: pixelRatio,
+        useSync: useSync,
+        useImpellerBackdrop: useImpellerBackdrop,
+        batch: batch,
+        batchMode: batchMode,
+        foregroundBatchId: foregroundBatchId,
+        realTimeCapture: realTimeCapture,
+        adaptivity: barStyle.adaptivity,
+        adaptiveSampling: adaptiveSampling,
+        outerAdaptiveSampling: outerAdaptiveSampling,
+        areaAdaptivity: areaAdaptivity,
+        areaLink: areaLink,
+        systemChrome: systemChrome,
+        // The bodyless standalone bar has nothing behind its inner view to
+        // sample (the real page is painted below the overlay, out of
+        // reach), so adaptivity falls back to a manual `permanentBrightness`,
+        // a followed link, or the platform brightness — like a standalone lens.
+        sampleBackground: sampleBackground,
+      );
+    });
   }
 
   /// The bar's placement derived from [alignment] and [margin], or `null`
@@ -353,109 +493,150 @@ class LiquidGlassTabBar extends StatelessWidget {
   /// `style: LiquidGlassTabBar.defaultStyle.copyWith(shape: …)`.
   LiquidGlassStyle get effectiveBarStyle => defaultStyle.merge(style);
 
+  /// [effectiveBarStyle] for [brightness]: a dark theme starts from
+  /// [defaultDarkStyle].
+  LiquidGlassStyle effectiveBarStyleFor(Brightness brightness) =>
+      (brightness == Brightness.dark ? defaultDarkStyle : defaultStyle)
+          .merge(style);
+
   @override
   Widget build(BuildContext context) {
-    // Bodyless Impeller path (LiquidGlassTabBar.withImpeller).
-    if (_impellerStandalone) {
+    // `mode: none` is placed by the caller: the plain capsule.
+    if (glassPill == LiquidGlassPillMode.none) return _buildPlainBar(context);
+
+    // Inside a host (a `LiquidGlassScaffold`, or any `LiquidGlassView`) the
+    // host's backdrop setting decides the tier. Skia has no live backdrop
+    // for the pill there, so it keeps the plain capsule the host feeds.
+    final LiquidGlassLensScope? host = LiquidGlassLensScope.maybeOf(context);
+    final bool live = ui.ImageFilter.isShaderFilterSupported &&
+        (host == null || host.useImpellerBackdrop);
+    if (host != null && !live) return _buildPlainBar(context);
+
+    // A glass-mode bar is a full-screen overlay that places itself, inside
+    // a host on Impeller or on its own.
+    if (live &&
+        resolveGlassPill(useImpellerBackdrop: host?.useImpellerBackdrop)) {
       // Impeller: the self-contained morph-pill bar over an empty,
       // transparent body. The pill samples the LIVE backdrop (the page
       // painted behind this overlay), so no `body` is handed in.
-      if (ui.ImageFilter.isShaderFilterSupported) {
-        return buildGlassPillBar(
-          body: const SizedBox.expand(),
-          bottomInset: MediaQuery.of(context).padding.bottom,
-        );
-      }
-      // Skia / Web: there is no live-backdrop shader and no captured page,
-      // so the morph pill's capture would come back empty (black). Fall
-      // back to the plain frosted single-lens bar — its `LiquidGlassLens`
-      // degrades to a real blur-of-content (the page behind it), not
-      // black — positioned at the bottom like a host would place it.
-      final EdgeInsets pad = MediaQuery.of(context).padding;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: pad.bottom + margin.bottom,
-            child: Align(
-              alignment: Alignment(alignment.x, 0),
-              child: Padding(
-                padding:
-                    EdgeInsets.only(left: margin.left, right: margin.right),
-                child: _buildPlainBar(context),
-              ),
-            ),
-          ),
-        ],
+      return _glassPillBar(
+        body: const SizedBox.expand(),
+        bottomInset: MediaQuery.of(context).padding.bottom,
+        sampleBackground: false,
       );
     }
-
-    return _buildPlainBar(context);
+    // Skia / Web: there is no live-backdrop shader and no captured page,
+    // so the morph pill's capture would come back empty (black). Fall
+    // back to the plain frosted single-lens bar — its `LiquidGlassLens`
+    // degrades to a real blur-of-content (the page behind it), not
+    // black — positioned at the bottom like a host would place it.
+    final EdgeInsets pad = MediaQuery.of(context).padding;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: pad.bottom + margin.bottom,
+          child: Align(
+            alignment: Alignment(alignment.x, 0),
+            child: Padding(
+              padding: EdgeInsets.only(left: margin.left, right: margin.right),
+              child: _buildPlainBar(context),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// The plain frosted single-lens bar (icons + selection highlight inside
-  /// one [LiquidGlassLens]). The default render path, and the Skia/Web
-  /// fallback for [LiquidGlassTabBar.withImpeller].
+  /// one [LiquidGlassLens]). Used under a host, with `mode: none`, and as
+  /// the Skia/Web fallback of the standalone bar.
   Widget _buildPlainBar(BuildContext context) {
-    final barStyle = effectiveBarStyle;
+    final barStyle = effectiveBarStyleFor(Theme.of(context).brightness);
     final LiquidGlassShape effectiveShape = barStyle.shape ??
         LiquidGlassShape.roundedRectangle(
           cornerRadius: height / 2,
-          borderWidth: 1.2,
-          lightIntensity: 1.1,
-          lightDirection: 80,
-          borderType: const OpticalBorder(
-            borderSaturation: 1.2,
-            ambientIntensity: 1.0,
-            borderSolidity: 0.35,
-          ),
         );
 
     // The non-glass tiers share the rest pill's look (fill + corners +
     // opt-in border) so they match the glass-pill bar.
     final restStyle = pillStyle.effectiveRest;
 
+    // Adaptivity (style.adaptivity, or an enclosing adaptive area): the
+    // lens samples/follows, animates its glass tint, and installs the
+    // animated content color as the ambient IconTheme/DefaultTextStyle —
+    // the adaptive cells below pick it up from there.
+    final bool adaptive = barStyle.adaptivity != null ||
+        LiquidGlassAdaptiveArea.maybeOf(context) != null;
+    // A bar that adapts brings its pill along on the shipped palette,
+    // whether that adaptivity is the bar's OWN or inherited from an
+    // enclosing area/scaffold — the pill contrasts the CAPSULE, and the
+    // capsule flips either way. `rest.adaptivity` overrides the palette;
+    // `LiquidGlassAdaptivity.none` keeps a caller-chosen fill fixed.
+    final LiquidGlassAdaptivity? pillAdaptivity = adaptive
+        ? (restStyle.adaptivity ??
+            LiquidGlassTabPillStyle.defaultRestAdaptivity)
+        : null;
+
     final Widget content = pillStyle.animated
         ? AnimatedBottomNavBarContent(
             items: items,
             selectedIndex: selectedIndex,
-            onChanged: onChanged,
+            onChanged: _select,
             itemPadding: itemPadding,
             showSelectionPill: pillStyle.show,
             selectionColor: restStyle.appearance.color,
+            selectionAdaptivity: pillAdaptivity,
             itemStyle: itemStyle,
             duration: pillStyle.animationDuration,
             curve: pillStyle.animationCurve,
             pillShape: restStyle.shape,
+            pillWidth: restPillWidth,
+            adaptive: adaptive,
           )
         : BottomNavBarContent(
             items: items,
             selectedIndex: selectedIndex,
-            onChanged: onChanged,
+            onChanged: _select,
             itemPadding: itemPadding,
             showSelectionPill: pillStyle.show,
             selectionColor: restStyle.appearance.color,
+            selectionAdaptivity: pillAdaptivity,
             itemStyle: itemStyle,
             pillShape: restStyle.shape,
+            pillWidth: restPillWidth,
+            adaptive: adaptive,
           );
 
     // The bar's contact shadow rides the lens's appearance
     // (`appearance.shadow`): the lens wraps itself in the ring, painting
     // it behind the glass and composing its visibility with the bar's.
+    final Widget capsule = LiquidGlassLens(
+      style: LiquidGlassStyle(
+        shape: effectiveShape,
+        specular: barStyle.specular,
+        glow: barStyle.glow,
+        saturation: barStyle.saturation,
+        blur: barStyle.blur,
+        color: barStyle.color,
+        shadow: barStyle.shadow,
+        refractionIndex: barStyle.refractionIndex,
+        refractionWidth: barStyle.refractionWidth,
+        magnification: barStyle.magnification,
+        dispersion: barStyle.dispersion,
+        adaptivity: barStyle.adaptivity,
+        liteGlass: barStyle.liteGlass,
+      ),
+      visibility: visibility,
+      child: content,
+    );
     return SizedBox(
       width: width,
       height: height,
-      child: LiquidGlassLens(
-        style: LiquidGlassStyle(
-          shape: effectiveShape,
-          appearance: barStyle.appearance,
-          refraction: barStyle.refraction,
-        ),
-        visibility: visibility,
-        child: content,
-      ),
+      // On a read of its own unless it joins the enclosing batch.
+      child: joinBatch ? capsule : LiquidGlassBatch.exclude(child: capsule),
     );
   }
 }

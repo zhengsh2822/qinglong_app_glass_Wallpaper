@@ -108,7 +108,6 @@ class _Lens extends StatelessWidget {
         style: LiquidGlassStyle(
           shape: LiquidGlassShape.squircle(
             cornerRadius: cornerRadius,
-            borderWidth: 1.5,
           ),
         ),
         child: Center(

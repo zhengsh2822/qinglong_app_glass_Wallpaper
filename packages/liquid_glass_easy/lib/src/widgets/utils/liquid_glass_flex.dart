@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../liquid_glass_config.dart';
 import 'liquid_glass_spring.dart';
-import 'liquid_glass_refraction_type.dart';
 
 /// Touch-driven **soft-body deformation** for a lens that does not move.
 ///
@@ -187,7 +186,7 @@ class LiquidGlassFlex {
   /// See [LiquidGlassFlexAdvanced.releaseDamping].
   double get releaseDamping => advanced.releaseDamping;
 
-  /// The shipped feel: the blended-list spec, at a [stretch] of 13.
+  /// The shipped feel: the blended-list spec, at a [stretch] of 8.
   ///
   /// Dialled in on a real panel rather than derived — a list-sized lens that
   /// deforms visibly under a drag without leaving its own footprint, leans
@@ -195,7 +194,7 @@ class LiquidGlassFlex {
   /// [compressInward] is on, so driving the grabbed edge into the body
   /// squashes it rather than inflating it whichever way it is shoved.
   const LiquidGlassFlex({
-    this.stretch = 13,
+    this.stretch = 8,
     this.squeeze = 0.70,
     this.lean = 0.50,
     this.grip = 0.70,
@@ -320,8 +319,8 @@ class LiquidGlassFlex {
           other.advanced == advanced;
 
   @override
-  int get hashCode => Object.hash(stretch, squeeze, lean, grip,
-      compressInward, holdScale, tapScale, maxPull, lockAxis, advanced);
+  int get hashCode => Object.hash(stretch, squeeze, lean, grip, compressInward,
+      holdScale, tapScale, maxPull, lockAxis, advanced);
 }
 
 /// The knobs of [LiquidGlassFlex] that are set once and then left
@@ -349,14 +348,14 @@ class LiquidGlassFlexAdvanced {
   final double refractionBoost;
 
   /// How much the backdrop is ZOOMED while pressed, as a fraction of
-  /// [LiquidGlassRefraction.magnification]. `0.15` magnifies what is behind
+  /// `LiquidGlassStyle.magnification`. `0.15` magnifies what is behind
   /// the glass by up to 15% at full press.
   ///
   /// **Off by default**, and deliberately separate from [refractionBoost].
   /// Magnification is not a refraction depth — it scales the content behind
   /// the lens about its centre, so a press reads as the background sliding
-  /// rather than as glass bending. Apple keys lensing to a surface's SIZE,
-  /// not to a finger being down, and its press cue is light instead. Turn
+  /// rather than as glass bending. Lensing usually follows a surface's SIZE,
+  /// not a finger being down, and the press cue is light instead. Turn
   /// this up only if you want that zoom on purpose.
   final double magnificationBoost;
 
@@ -530,8 +529,7 @@ class LiquidGlassFlexDeform {
   /// a domain divided by this, so the deformation stretches the whole outline
   /// -- a circle becomes an ellipse instead of a stadium with flat runs.
   Offset scaleFrom(Size rest) {
-    if (debugLiquidGlassFlexOutline ==
-        LiquidGlassFlexOutline.legacy) {
+    if (debugLiquidGlassFlexOutline == LiquidGlassFlexOutline.legacy) {
       return const Offset(1, 1);
     }
     if (rest.isEmpty) return const Offset(1, 1);
@@ -575,7 +573,6 @@ class LiquidGlassFlexDeform {
   int get hashCode => Object.hash(left, right, top, bottom, childScaleX,
       childScaleY, childTranslateX, childTranslateY, pressAmount);
 }
-
 
 /// How much of the stretched-outline behaviour is active. **Debug only.**
 ///
@@ -823,10 +820,8 @@ class LiquidGlassFlexDriver extends ValueNotifier<LiquidGlassFlexDeform> {
     // The denominators are floored because a gain can now be negative: on a
     // lens narrower than `stretch`, `w + gainX` would reach zero and the
     // give-back would explode through the edge floors.
-    final double lossH =
-        s.squeeze * h * gainX / math.max(w + gainX, w * 0.25);
-    final double lossW =
-        s.squeeze * w * gainY / math.max(h + gainY, h * 0.25);
+    final double lossH = s.squeeze * h * gainX / math.max(w + gainX, w * 0.25);
+    final double lossW = s.squeeze * w * gainY / math.max(h + gainY, h * 0.25);
     dt -= lossH * wT;
     db -= lossH * wB;
     dl -= lossW * wL;
@@ -852,8 +847,7 @@ class LiquidGlassFlexDriver extends ValueNotifier<LiquidGlassFlexDeform> {
     // Proportional to the lens's own size, split by the same grab-point
     // weights, which sum to 1: the total gain is exactly `scale * extent`
     // however it is distributed. Both axes always, lock or no lock.
-    final double scale =
-        (_down ? s.holdScale : 0.0) + s.tapScale * _tap;
+    final double scale = (_down ? s.holdScale : 0.0) + s.tapScale * _tap;
     if (scale != 0) {
       final double growX = scale * w;
       final double growY = scale * h;
@@ -1093,11 +1087,6 @@ Widget liquidGlassFlexBox({
 /// lens centre. Only the first is on by default — magnification is not a
 /// refraction depth, and raising it reads as the content behind the glass
 /// sliding, i.e. a scale-up of the picture instead of the frame.
-///
-/// Which dial carries it depends on the configuration: the legacy `distortion`
-/// when no [LiquidGlassRefractionType] is set, otherwise the type's own
-/// strength via [LiquidGlassRefractionType.withEffectFactor], since a type
-/// overrides the legacy field entirely.
 LiquidGlassRefraction liquidGlassFlexRefraction(
   LiquidGlassRefraction refraction,
   LiquidGlassFlex spec,
@@ -1107,15 +1096,11 @@ LiquidGlassRefraction liquidGlassFlexRefraction(
   final double k = spec.refractionBoost * t;
   final double m = spec.magnificationBoost * t;
   if (k <= 0 && m <= 0) return refraction;
-  final LiquidGlassRefractionType? type = refraction.refractionType;
-  return refraction.copyWith(
-    // Legacy controls only when no type is configured; a type overrides them
-    // and carries its own strength, so scale that instead.
-    distortion:
-        k > 0 && type == null ? refraction.distortion * (1 + k) : null,
-    refractionType: k > 0 ? type?.withEffectFactor(1 + k) : null,
-    // Null leaves it untouched, which is the default: magnificationBoost is 0
-    // unless a caller asks for the zoom.
+  final LiquidGlassRefraction pressed =
+      k > 0 ? refraction.withEffectFactor(1 + k) : refraction;
+  // Null leaves it untouched, which is the default: magnificationBoost is 0
+  // unless a caller asks for the zoom.
+  return pressed.copyWith(
     magnification: m > 0 ? refraction.magnification * (1 + m) : null,
   );
 }
@@ -1148,7 +1133,10 @@ LiquidGlass liquidGlassFlexConfig(
   return config.copyWith(
     geometry: config.geometry.copyWith(width: size.width, height: size.height),
     refraction: refraction,
-    style: config.style?.copyWith(refraction: refraction),
+    style: config.style?.copyWith(
+      refractionIndex: refraction.refractionIndex,
+      magnification: refraction.magnification,
+    ),
   );
 }
 

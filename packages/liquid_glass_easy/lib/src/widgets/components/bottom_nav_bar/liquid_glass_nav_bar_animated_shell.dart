@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../liquid_glass_tab_item.dart' show LiquidGlassTabBarItem;
 import 'liquid_glass_nav_bar_icon_row.dart';
@@ -6,7 +6,7 @@ import 'liquid_glass_nav_bar_layout.dart';
 import 'liquid_glass_nav_bar_pill_clippers.dart';
 import 'liquid_glass_nav_bar_style.dart';
 
-/// Animated bottom nav shell — renders the iOS-26 "icon highlights
+/// Animated bottom nav shell — renders the "icon highlights
 /// through the moving glass pill" effect.
 ///
 /// **Not exported yet.** The animation polish for the liquid-glass
@@ -14,9 +14,9 @@ import 'liquid_glass_nav_bar_style.dart';
 /// and is only consumed by the package's own example/showcase. Once
 /// the motion work is complete it can be promoted to the public API.
 ///
-/// ## iOS-26 "icon highlights through the pill"
+/// ## "Icon highlights through the pill"
 ///
-/// On iOS 26, when the moving glass pill passes over an icon, the
+/// When the moving glass pill passes over an icon, the
 /// part of that icon *under* the pill renders in its selected
 /// (filled / bright) state, while the part *outside* the pill stays
 /// in its unselected (outlined / dim) state. The pill behaves like a
@@ -48,7 +48,7 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
   /// [buildLiquidGlassBottomNavPill]'s `animatedIndex` so the icon
   /// highlight tracks the pill exactly.
   ///
-  /// `null` disables the iOS-26 dual-layer rendering and the shell
+  /// `null` disables the dual-layer rendering and the shell
   /// falls back to highlighting only [selectedIndex].
   final double? highlightFrac;
 
@@ -69,6 +69,13 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
   /// Absolute bottom inset of the bar. Defaults to `layout.bottomMargin`.
   final double? bottom;
 
+  /// Unselected cells follow the ambient adaptive content color
+  /// (installed by the animated bar around this shell) instead of the
+  /// style's fixed color; the selected cell keeps
+  /// `itemStyle.selectedColor`. Set when the bar's `style.adaptivity`
+  /// is enabled.
+  final bool adaptive;
+
   /// How much of the moving pill currently reads as **glass**, `0`–`1`
   /// — the bar's shed/return signal. The under-glass sizes on the
   /// inside-the-pill layer lerp on this, so the enlargement rides the
@@ -88,6 +95,7 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
     this.left,
     this.bottom,
     this.underGlass = 1,
+    this.adaptive = false,
   });
 
   @override
@@ -120,6 +128,7 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
                     layout: layout,
                     itemStyle: itemStyle,
                     forceUnselected: true,
+                    adaptive: adaptive,
                   ),
                 ),
               ),
@@ -132,6 +141,7 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
                   layout: layout,
                   itemStyle: itemStyle,
                   selectedIndex: selectedIndex,
+                  adaptive: adaptive,
                 ),
               ),
             ),
@@ -152,6 +162,7 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
                     layout: layout,
                     itemStyle: itemStyle,
                     forceSelected: true,
+                    adaptive: adaptive,
                     // Only what the pill covers is visible in this
                     // layer, so it is under glass exactly as much as
                     // the pill still IS glass.
@@ -192,9 +203,10 @@ class LiquidGlassAnimatedBottomNavBarShell extends StatelessWidget {
   Rect _pillRect() {
     final pillW = highlightWidth!;
     final pillH = highlightHeight!;
-    final cellW = layout.cellWidth;
-    // Center of the cell at the fractional index, in local space.
-    final cellCenterX = layout.padding + (highlightFrac! + 0.5) * cellW;
+    // Centre of the pill at the fractional index, in local space.
+    final cellCenterX = layout.padding +
+        layout.pillOffset(highlightFrac!) +
+        layout.pillWidth / 2;
     // Bar's vertical center inside the local box.
     final cellCenterY = layout.height / 2;
     return Rect.fromCenter(

@@ -8,9 +8,11 @@
 #include <flutter/runtime_effect.glsl>
 // Same backend-split gradient method as liquid_glass.frag: derivative on
 // Impeller (this entry), analytic on Skia (liquid_glass_border_skia.frag).
+// common.glsl must come FIRST: it sets GLASS_FLOAT_PRECISION, and the optical
+// rim's Lab conversion needs the highp it selects.
 #include "liquid_glass_grad_select.glsl"
-#include "liquid_glass_border.glsl"
 #include "liquid_glass_common.glsl"
+#include "liquid_glass_border.glsl"
 #define PI 3.14159265
 precision highp float; // or highp float
 
@@ -22,39 +24,45 @@ uniform vec2 u_touch;
 uniform sampler2D u_texture_input;
 
 // --- Packed scalar uniforms (Metal [[buffer(N)]] limit fix) ----------------
-// Mirrors liquid_glass.frag: scalars merged into vec4s to stay under iOS 26
+// Mirrors liquid_glass.frag: scalars merged into vec4s to stay under iOS
 // Impeller's ~30 Metal-buffer cap. The #define block restores scalar names;
-// float offsets are unchanged, so the Dart packing code stays in sync. The
-// border shader has no u_lensColor, so u_packA..C sit four floats earlier than
-// in the main shader — but their component meaning is identical.
+// float offsets are unchanged, so the Dart packing code stays in sync,
+// including u_lensColor at the main shader's slot: the rim lifts from the
+// tinted glass, so this pass needs the tint too.
 
 // x=lensWidth  y=lensHeight  z=cornerRadius  w=cornerStyle
 //   cornerStyle: 0 = circular, 1 = squircle (full smoothing),
-//   2 = continuous (Apple capsule-style). Mirrors liquid_glass.frag.
+//   2 = continuous (capsule-style). Mirrors liquid_glass.frag.
 uniform vec4 u_lensGeom;
-// x=magnification  y=distortion  z=distortionThicknessPx
-// w=enableBackgroundTransparency
+// x=magnification  y=refractionIndex  z=refractionWidthPx
+// w=dispersion
 uniform vec4 u_warp;
 
-uniform float u_diagonalFlip;
-
 // Border controls
+// The specular's thickness, in fragment px.
 uniform float u_borderWidth;
-uniform float u_borderSoftness;
-uniform vec4  u_borderColor;
 uniform float u_borderAlpha;
-uniform float u_lightIntensity;
-uniform vec4  u_lightColor;
-uniform vec4  u_shadowColor;
-uniform float u_lightDirection;
-// x=oneSideLightIntensity  y=chromaticAberration  z=saturation  w=lightMode
+// Each light's own colour, straight alpha: alpha 0 keeps the picked-up
+// colour, 1 draws the light in this colour as given.
+uniform vec4  u_specularColor;
+uniform vec4  u_glowColor;
+uniform vec4  u_lensColor;
+// The rim's tint: the lens colour.
+#define rimTint u_lensColor
+// x=specularIntensity  y=saturation  z=glowIntensity  w=glowThickness
 uniform vec4 u_packA;
-// x=refractionMode  y=refractionType  z=refractionIndex  w=ambientIntensity
+// x=specularAngle  y=specularSpread  z=borderSharpness  w=glowAngle
 uniform vec4 u_packB;
-// x=doubleSideLightIntensity  y=borderSaturation  z=borderSolidity  w=borderMode
+// x=glowSpread  y=specular2Intensity  zw unused
 uniform vec4 u_packC;
-// Optical-rim angular spread (higher = highlight wraps further around).
-uniform float u_lightSpread;
+// The second specular: x=thicknessPx  y=sharpness  z=angle  w=spread.
+// A zero thickness turns it off.
+uniform vec4 u_specular2;
+// The second specular's own colour, as u_specularColor.
+uniform vec4 u_specular2Color;
+// Far-arc strength per light: x=specular  y=glow  z=second specular;
+// w=the glass's opacity, which every output is multiplied by.
+uniform vec4 u_lightOpposite;
 
 // Restore the original scalar names (plain float aliases, no swizzle chain).
 #define u_lensWidth                    u_lensGeom.x
@@ -62,21 +70,24 @@ uniform float u_lightSpread;
 #define u_cornerRadius                 u_lensGeom.z
 #define u_cornerStyle                  u_lensGeom.w
 #define u_magnification                u_warp.x
-#define u_distortion                   u_warp.y
-#define u_distortionThicknessPx        u_warp.z
-#define u_enableBackgroundTransparency u_warp.w
-#define u_oneSideLightIntensity        u_packA.x
-#define u_chromaticAberration          u_packA.y
-#define u_saturation                   u_packA.z
-#define u_lightMode                    u_packA.w
-#define u_refractionMode               u_packB.x
-#define u_refractionType               u_packB.y
-#define u_refractionIndex              u_packB.z
-#define u_ambientIntensity             u_packB.w
-#define u_doubleSideLightIntensity     u_packC.x
-#define u_borderSaturation             u_packC.y
-#define u_borderSolidity               u_packC.z
-#define u_borderMode                   u_packC.w
+#define u_refractionIndex              u_warp.y
+#define u_refractionWidthPx            u_warp.z
+#define u_dispersion                   u_warp.w
+#define u_specularIntensity            u_packA.x
+#define u_saturation                   u_packA.y
+#define u_glowIntensity                u_packA.z
+#define u_glowThickness                u_packA.w
+#define u_specularAngle                u_packB.x
+#define u_specularSpread               u_packB.y
+#define u_borderSharpness              u_packB.z
+#define u_glowAngle                    u_packB.w
+#define u_glowSpread                   u_packC.x
+#define u_specular2Intensity           u_packC.y
+// The glass's opacity: 1 draws it whole, 0 leaves the backdrop as it was.
+#define u_glassOpacity                 u_lightOpposite.w
+// Each light as the border reads it: (angle in degrees, spread, intensity).
+#define u_specular vec3(u_specularAngle, u_specularSpread, u_specularIntensity)
+#define u_glow     vec3(u_glowAngle, u_glowSpread, u_glowIntensity)
 
 // Capture-region mapping — see liquid_glass.frag. The bound texture
 // covers parent rect [u_imageOffset, u_imageOffset + u_imageSize].
@@ -93,19 +104,20 @@ uniform vec2 u_shapeScale;
 uniform vec4 u_xformRow;
 uniform vec2 u_xformOff;
 
+// 1.0 when the glow fades over dark backdrops (see rimLift):
+// LiquidGlassConfiguration.rimLiftOnDark off.
+uniform float u_rimDarkFade;
+
 out vec4 frag_color;
 
-#define REFRACTION_SHAPE    0
-#define REFRACTION_RADIAL   1
-#define REFRACTION_STANDARD 0
-#define REFRACTION_OPTICAL  1
 
-vec3 applyChromaticAberration(vec2 uv, float shift) {
+vec3 applyDispersion(vec2 uv, float shift, vec2 texSizePx) {
     vec3 color = texture(u_texture_input, uv).rgb;
-    if (shift < 0.001) return color;
+    if (shift < DISPERSION_MIN_LOGICAL_PX) return color;
 
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    vec2 offset = vec2(shift * luma);
+    // The border pass runs in logical px.
+    vec2 offset = dispersionOffsetUv(shift, luma, texSizePx, 1.0);
 
     float r = texture(u_texture_input, uv + offset).r;
     float g = texture(u_texture_input, uv).g;
@@ -119,7 +131,7 @@ vec3 applySaturation(vec3 color, float saturation) {
     return mix(vec3(luminance), color, saturation);
 }
 
-vec3 sampleAmbientColor(vec2 refractedPx) {
+vec3 sampleBackdropColor(vec2 refractedPx) {
     // Geometry ran in LENS space under an ancestor transform; the capture
     // lives in shader space, so map the sample position forward.
     bool xformed = any(notEqual(u_xformRow, vec4(1.0, 0.0, 0.0, 1.0))) ||
@@ -143,7 +155,7 @@ vec3 sampleAmbientColor(vec2 refractedPx) {
     #endif
     #endif
 
-    vec3 color = applyChromaticAberration(sampleUV, u_chromaticAberration);
+    vec3 color = applyDispersion(sampleUV, u_dispersion, u_imageSize);
     return applySaturation(color, u_saturation);
 }
 
@@ -209,7 +221,7 @@ void main() {
     // =====================================================
     // Border (shared for both shapes)
     // =====================================================
-    vec3 ambientCol = vec3(0.0);
+    vec3 backdropCol = vec3(0.0);
 
     // Soft outer-edge mask. The Skia path got outer AA "for free"
     // from the drawRRect call wrapping the border painter; on
@@ -220,14 +232,15 @@ void main() {
     // 1-pixel constant — fwidth(float) trips up SkSL on some
     // devices, so don't use it.
     float outerAa = 1.0;
-    float outerMask = 1.0 - smoothstep(-outerAa * 0.5, outerAa * 0.5,
+    // Same inward bias as the main pass's shape mask.
+    float outerMask = 1.0 - smoothstep(-outerAa * 0.667, outerAa * 0.333,
                                        shapeData.orthoDist);
 
-    // Cheap early-out for fragments well past the AA band.
+    // Outside-shape branch for fragments well past the AA band.
+    // 本地适配：改为 if/else 单出口（避免 Flutter shader 多出口告警）。
     if (shapeData.orthoDist > outerAa) {
         frag_color = vec4(0.0);
-        return;
-    }
+    } else {
 
     vec2 magPx = applyLensMagnification(
         fragPosPx,
@@ -235,95 +248,42 @@ void main() {
         u_magnification
     );
     float distAbsPx = abs(shapeData.orthoDist);
-    float zoneLimit = u_distortionThicknessPx;
+    float zoneLimit = u_refractionWidthPx;
     float zoneMask = step(distAbsPx, zoneLimit);
 
-    ambientCol = vec3(0.0);
+    backdropCol = vec3(0.0);
     if (zoneMask < 0.5) {
-        if (u_enableBackgroundTransparency <= 0.5) {
-            ambientCol = sampleAmbientColor(magPx);
-        }
+        backdropCol = sampleBackdropColor(magPx);
     } else {
         float zoneT = 1.0 - clamp(distAbsPx / max(zoneLimit, EPS), 0.0, 1.0);
         vec2 refrPx;
 
-        if (u_refractionType == REFRACTION_OPTICAL) {
-            // Match the main shader's optical sample for both geometries.
-            vec2 opticalNormal = shapeData.normal;
-            if (u_refractionMode == REFRACTION_RADIAL) {
-                vec2 radial = magPx - lensCenterPx;
-                float radialLength = length(radial);
-                if (radialLength > EPS) {
-                    opticalNormal = radial / radialLength;
-                }
-            }
-            refrPx = computeRefractedPosition(
-                magPx,
-                opticalNormal,
-                refrDistPx,
-                u_distortionThicknessPx,
-                u_refractionIndex,
-                u_distortion,
-                zoneT
-            );
-        } else if (u_refractionMode == REFRACTION_SHAPE) {
-            // Stable shape refraction (inset-anchor based) — keep in
-            // sync with liquid_glass.frag.
-            float distortionFactor = computeDistortionFactor(u_distortion, zoneT);
-            refrPx = computeShapeRefraction(
-                magPx,
-                shapeData.normal,
-                refrDistPx,
-                u_distortionThicknessPx,
-                distortionFactor,
-                u_magnification,
-                u_diagonalFlip,
-                zoneT
-            );
+        refrPx = computeRefractedPosition(
+            magPx, shapeData.normal, refrDistPx,
+            u_refractionWidthPx, u_refractionIndex,
+            REFRACTION_DEPTH_LOGICAL_PX, zoneT
+        );
 
-        } else {
-            float distortionFactor = computeDistortionFactor(u_distortion, zoneT);
-            refrPx = refractFromAnchorPx(
-                magPx,
-                lensCenterPx,
-                distortionFactor,
-                u_magnification,
-                u_diagonalFlip,
-                zoneT
-            );
-        }
-
-        ambientCol = sampleAmbientColor(refrPx);
+        backdropCol = sampleBackdropColor(refrPx);
     }
 
-    // The caller already passes the full band width (pre-doubled, and
-    // including the optical-mode extra when applicable). After clipping
-    // the outer half, the visible inner portion matches the intended
-    // width. Kept as a named local for readability.
+    // The authored width, verbatim — the border expands it into its own
+    // band. Kept as a named local for readability.
     float effectiveBorderWidth = u_borderWidth;
 
-    vec4 borderPremul = getSweepBorder(
-        uvNorm,
-        lensCenterNorm,
-        shapeData.orthoDist,
-    shapeData.grad,// unified signed-distance value
-        effectiveBorderWidth,
-        u_borderSoftness,
-        u_borderColor,
-        u_lightColor,
-        u_shadowColor,
-        u_lightIntensity,
-        u_borderAlpha,
-        u_lightDirection, u_oneSideLightIntensity,u_lightMode,
-        ambientCol, u_ambientIntensity,
-        u_doubleSideLightIntensity,
-        u_borderSaturation,
-        u_borderSolidity,
-        u_lightSpread,
-        u_borderMode
+    vec4 borderPremul = getBorder(
+        shapeData.orthoDist, shapeData.grad,
+        rimTint, u_borderAlpha,
+        backdropCol,
+        effectiveBorderWidth, u_borderSharpness, u_specular, u_specularColor,
+        u_glowThickness, u_glow, u_glowColor,
+        u_specular2, u_specular2Intensity, u_specular2Color,
+        u_lightOpposite.xyz,
+        outerAa, u_rimDarkFade
     );
     // Apply the soft outer-edge mask so the rounded corners fade
     // out smoothly on Impeller (where there's no surrounding draw
     // call to provide AA).
-    frag_color = borderPremul * outerMask;
+    frag_color = borderPremul * outerMask * u_glassOpacity;
+    }
 }
