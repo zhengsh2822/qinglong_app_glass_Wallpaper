@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qinglong_app/base/http/entries_loader.dart';
 import 'package:qinglong_app/base/http/http.dart';
@@ -185,6 +186,53 @@ void main() {
         'a.log',
         'b.log',
       ]);
+    });
+
+    test('真实服务端响应（data/next/versions 平铺）开启 wholeResponse 后保留游标', () async {
+      int calls = 0;
+      final result = await fetchAllDirectoryEntries(({
+        String path = '',
+        String? after,
+        String search = '',
+        bool? folders,
+      }) async {
+        calls++;
+        final body = calls == 1
+            ? '{"code":200,"data":[{"title":"a.js","key":"a.js","type":"file"}],"next":"1a.js","versions":[["","1:2"]]}'
+            : '{"code":200,"data":[{"title":"b.js","key":"b.js","type":"file"}],"next":null,"versions":[["","1:2"]]}';
+        return Http.decodeResponse<String>(
+          Response<dynamic>(
+            requestOptions: RequestOptions(path: '/api/scripts/entries'),
+            statusCode: 200,
+            data: body,
+          ),
+          'data',
+          true,
+          wholeResponse: true,
+        );
+      });
+      expect(calls, 2);
+      expect(result.error, isNull);
+      expect(result.rows.map((e) => e['title']).toList(), ['a.js', 'b.js']);
+    });
+
+    test('兼容已解包为纯数组的 data（无游标）', () async {
+      final result = await fetchAllDirectoryEntries(({
+        String path = '',
+        String? after,
+        String search = '',
+        bool? folders,
+      }) async {
+        return HttpResponse<String>(
+          success: true,
+          code: 200,
+          bean: jsonEncode([
+            {'title': 'x.js', 'key': 'x.js', 'type': 'file'},
+          ]),
+        );
+      });
+      expect(result.error, isNull);
+      expect(result.rows.single['title'], 'x.js');
     });
 
     test('请求失败返回错误与已拿到的条目', () async {

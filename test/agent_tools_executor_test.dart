@@ -523,6 +523,7 @@ class _FakePanel extends Http {
     bool useCache = true,
     Duration? ttl,
     bool reloginRetry = false,
+    bool wholeResponse = false,
   }) =>
       _respond<T>('GET', uri, json, null, serializationName);
 

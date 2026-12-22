@@ -315,6 +315,7 @@ class Api {
       getIt<Url>(instanceName: index.toString()).logsEntries,
       query,
       useCache: false,
+      wholeResponse: true,
     );
   }
 
@@ -346,6 +347,7 @@ class Api {
       getIt<Url>(instanceName: index.toString()).scriptsEntries,
       query,
       useCache: false,
+      wholeResponse: true,
     );
   }
 

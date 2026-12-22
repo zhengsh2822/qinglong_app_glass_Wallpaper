@@ -119,6 +119,7 @@ class _Panel extends Http {
     bool useCache = true,
     Duration? ttl,
     bool reloginRetry = false,
+    bool wholeResponse = false,
   }) async {
     final bool first = ++calls == 1;
     if (first && firstGate != null) await firstGate!.future;

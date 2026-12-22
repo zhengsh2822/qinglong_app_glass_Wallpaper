@@ -38,6 +38,13 @@ Future<DirectoryEntriesResult> fetchAllDirectoryEntries(
     }
     try {
       final dynamic decoded = jsonDecode(res.bean ?? '');
+      if (decoded is List) {
+        // 兼容只取到 data 数组、没有游标的响应：按最后一页处理
+        all.addAll(
+          decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+        );
+        return DirectoryEntriesResult(all, null);
+      }
       if (decoded is! Map) break;
       final dynamic data = decoded['data'];
       if (data is List) {

@@ -125,6 +125,7 @@ class Http {
     bool useCache = true,
     Duration? ttl,
     bool reloginRetry = false,
+    bool wholeResponse = false,
   }) async {
     try {
       _init();
@@ -146,7 +147,12 @@ class Http {
           response.data = await foundation.compute(_decodeJsonInIsolate, raw);
         }
       }
-      var result = decodeResponse<T>(response, serializationName, compute);
+      var result = decodeResponse<T>(
+        response,
+        serializationName,
+        compute,
+        wholeResponse: wholeResponse,
+      );
 
       // token 失效（HTML 登录页）/ 解析异常 / Dio 死连接：
       // 重建 Dio + 静默刷新 token，然后无论如何都重试一次
@@ -160,6 +166,7 @@ class Http {
           serializationName: serializationName,
           useCache: false,
           reloginRetry: true,
+          wholeResponse: wholeResponse,
         );
       }
 
@@ -190,6 +197,7 @@ class Http {
           serializationName: serializationName,
           useCache: false,
           reloginRetry: true,
+          wholeResponse: wholeResponse,
         );
       }
       if (result.authFailed && reloginRetry) {
@@ -1186,8 +1194,9 @@ class Http {
   static HttpResponse<T> decodeResponse<T>(
     Response<dynamic> response,
     String serializationName,
-    bool compute,
-  ) {
+    bool compute, {
+    bool wholeResponse = false,
+  }) {
     int code = 0;
     if (response.statusCode == 200) {
       try {
@@ -1248,6 +1257,15 @@ class Http {
           );
         }
         if (data["code"] == 200) {
+          // 部分分页接口（/logs/entries、/scripts/entries）把游标 next、versions
+          // 与 data 平铺在响应顶层；开启后返回完整响应体，避免只取 data 丢游标。
+          if (wholeResponse && T == String) {
+            return HttpResponse<T>(
+              success: true,
+              code: 200,
+              bean: jsonEncode(data) as T,
+            );
+          }
           if (data[serializationName] != null) {
             if (T == NullResponse) {
               return HttpResponse<T>(success: true, code: 200);
