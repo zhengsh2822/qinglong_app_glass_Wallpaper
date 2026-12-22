@@ -45,9 +45,9 @@ const LiquidGlassLight glassGlow = LiquidGlassLight.glow(
 
 /// 赛博胶囊的高光（对齐 4.x：borderWidth 0.5、lightIntensity 1.0、
 /// lightDirection 80°、OpticalBorder(borderSolidity 0.5)；0.5 × 5.4 = 2.7
-/// 实机偏细，按观感上调到 4.5）。
+/// 实机偏细，按观感上调到 4.5；2026-12-22 微调到 5.0 略增高光厚度）。
 const LiquidGlassLight cyberSpecular = LiquidGlassLight.specular(
-  thickness: 4.5,
+  thickness: 5.0,
   sharpness: 0.5,
   angle: 80,
   intensity: 1.0,

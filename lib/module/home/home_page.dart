@@ -551,9 +551,10 @@ class HomePageState extends ConsumerState<HomePage> {
         blur: 1,
         shadow: const LiquidGlassShadow(blur: 9, opacity: 0.2),
         // 旧 LiquidGlassRefraction(distortion: 0.06, distortionWidth: 26)
-        // 4.x→5.x 迁移表：distortion 0.05–0.14 ≈ 1.02–1.025；0.06 → 1.021
-        refractionIndex: 1.021,
-        refractionWidth: 26,
+        // 4.x→5.x 迁移值 1.021/26 偏弱；1.10/22 折射过大，回调为微调
+        // 1.04/24（比迁移值略增强，远低于组件默认 1.2/16）
+        refractionIndex: 1.04,
+        refractionWidth: 24,
       ),
       itemStyle: LiquidGlassTabItemStyle(
         selectedColor: activeColor,
@@ -569,8 +570,13 @@ class HomePageState extends ConsumerState<HomePage> {
       // ── 主应用仅保留两项交互定制，其余手感全部走 5.2 原生默认 ──
       // ① 长按「我的」0.5s 弹账号窗（仅该 tab 延后识别；其余 tab 原生按下即抬起）
       // ② travelListenable（上文）：每帧外发胶囊连续位置 → 页面景深轨道跟随
-      // pillStyle / behavior / swell 均不传：原生 0.4s/0.15 飞行弹簧、原生
+      // pillStyle 仅微调滑块折射参数（原生默认 1.015/24 → 1.03/24），
+      // 其余字段与 behavior / swell 均不传：原生 0.4s/0.15 飞行弹簧、原生
       // 3%/0.75grip swell 弹簧、原生胶囊外观与落定 wobble、原生拖拽 scrub。
+      pillStyle: const LiquidGlassTabPillStyle(
+        refractionIndex: 1.03,
+        refractionWidth: 24,
+      ),
       longPressDurationByIndex: const {3: Duration(milliseconds: 500)},
       onLongTapItem: (i) {
         if (i == 3) {
