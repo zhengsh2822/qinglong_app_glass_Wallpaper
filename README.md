@@ -1,12 +1,20 @@
 # 青龙客户端 · 壁纸版
 
+> **本仓库已停止单独维护，请迁移至合并版**
+>
+> 原「壁纸版」已与「主题版」合并为同一个应用，四种外观（浅色 / 白色 / 深色 / 壁纸）在新版内一键切换。
+>
+> - 最新版本与下载：<https://github.com/zhengsh2822/qinglong_app_glass/releases>
+> - 请前往新仓库下载最新正式版，可直接覆盖安装（本地账号与配置保留）。
+> - 本仓库即将转为私密归档，届时本页面与历史下载链接将停止公开访问。
+
 基于 Flutter 的青龙面板第三方客户端，支持全局可更换壁纸与液态玻璃界面。
 
 基于 [qinglong](https://github.com/whyour/qinglong) 与 [ayoulx/qinglong-app](https://github.com/ayoulx/qinglong-app) 二次开发。
 
 ## 相关项目
 
-- [qinglong_app_glass](https://github.com/zhengsh2822/qinglong_app_glass) — 主题版
+- [qinglong_app_glass](https://github.com/zhengsh2822/qinglong_app_glass) — 合并版（原主题版与壁纸版已合一）
 
 ## 功能
 
